@@ -463,7 +463,11 @@
 
     const rows = picked.map((l) => `<div class="row">
       <div>${esc(l.label)}<small>${esc(l.market || "")} · ${pct(l.p, l.p < 0.1 ? 1 : 0)}</small></div>
-      <div><b>${odds(l.fair)}</b><span class="x" data-drop="${esc(l.id)}" title="Remove">×</span></div></div>`).join("");
+      <div><b>${odds(l.fair)}</b><span class="pin${abKept.includes(l.id) ? " on" : ""}"
+        data-keep="${esc(l.id)}" role="button" tabindex="0"
+        title="${abKept.includes(l.id) ? "Pinned: a build keeps this leg. Tap to unpin."
+                                       : "Pin it: build again and HAWK keeps this leg and fits the rest around it."}"
+        >📌</span><span class="x" data-drop="${esc(l.id)}" title="Remove">×</span></div></div>`).join("");
 
     const ask = parseFloat(String(S.ask).replace(",", "."));
     let say = `<div class="say"><b>Type the price</b>Put ${esc(S.book)}'s offer for this exact slip in
@@ -903,6 +907,7 @@
     const el = $("#abPlan");
     if (!el) return;
     const t = +AB.target || 0;
+    const kept = abLocked().length;
     const band = { Banker: "72% and 95%", Balanced: "55% and 90%", Punchy: "35% and 78%" }[AB.style] || "55% and 90%";
     const made = { Mix: "likeliest mix of markets", Players: "player props",
                    Match: "match markets only", Stats: "no result leg" }[AB.focus] || "mix of markets";
@@ -912,7 +917,23 @@
       ${AB.picks === "value" ? "the legs <i>Bet365 overprices</i>" : `the <i>${esc(made)}</i>`} —
       each one landing between <i>${band}</i>.${
         AB.priced ? ` Only legs with a real ${esc(S.book)} price.` : " Player props are in, so the price is partly estimated."}${
-        AB.favourite ? "" : " It need not start with the favourite."}`;
+        AB.favourite ? "" : " It need not start with the favourite."}${
+        /* Pins are said in the SETTINGS and not only on the leg they are on,
+           because this is the one setting you turn on from somewhere else on
+           the page, and the plan has to describe the build you will get.
+
+           The second branch is there because pins fill the ticket: autoBuild
+           seeds `chosen` from them and then runs `while (chosen.length <
+           maxLegs)`, so once you have pinned that many there is no room left
+           to build anything around them and you get back exactly what you
+           pinned. "Up to 4 legs" over a ticket that can only ever be your 5
+           is the kind of quiet contradiction this page is not allowed to
+           print. */
+        kept ? (kept >= (+AB.maxLegs || 5)
+          ? ` Keeping <b>${kept}</b> leg${kept === 1 ? "" : "s"} you pinned — that fills the
+            ${AB.maxLegs}-leg limit, so the ticket is those and nothing else.`
+          : ` Keeping <b>${kept}</b> leg${kept === 1 ? "" : "s"} you pinned, and
+            building the rest around ${kept === 1 ? "it" : "them"}.`) : ""}`;
   }
 
   function abShow(t, nth) {
@@ -1124,6 +1145,30 @@
   }
 
 
+  /* ======================================================= KEEP A LEG
+     The opposite of swap, and the opposite of `abBanned` in the one way that
+     matters: a pin SURVIVES a fresh build, because surviving the build is the
+     whole point of it. Swap says "not this one" about the ticket in front of
+     you; keep says "whatever else changes, this leg is in it".
+
+     It is wired to the engine's `locked`, which has accepted hand-picked legs
+     since it was written and had nothing on the page sending any. autoBuild
+     seeds `chosen` from it, and `keep = new Set(chosen)` shields those legs
+     from pruneImplied -- so a pinned leg cannot be quietly dropped by the
+     tidy-up that removes legs the rest of the ticket already implies.
+
+     What this is NOT: appending a leg to a finished ticket. Legs on one match
+     are priced TOGETHER, so the rest of the build is chosen and valued around
+     yours rather than beside it. That is the difference between this and
+     ticking a selection, which evaluates the set you have and stops there. */
+  let abKept = [];
+  // A pin outlives the ticket it was made on, so it can outlive the leg too --
+  // a match re-read drops legs that have gone off the book. Filter at the
+  // point of use rather than pruning on every read: the engine ignores an id
+  // it does not know, but the plan line would still be counting it.
+  const abKeepable = (id) => ((S.m && S.m.legs) || []).some((l) => l.id === id);
+  const abLocked = () => abKept.filter(abKeepable);
+
   /* One leg, and the reasons it is on the ticket. Four lines at most, and
      each one is left out when there is nothing true to say — a leg with no
      bookmaker price gets no price line rather than a row of dashes. */
@@ -1208,7 +1253,8 @@
         shortened && l.bookPrice < fair ? " HAWK thinks it has gone too far." : ""}</span></li>`);
     }
 
-    return `<li class="why">
+    const kept = abKept.includes(l.id);
+    return `<li class="why${kept ? " kept" : ""}">
       <div class="hd"><span class="i">${i + 1}</span>
         <span class="nm">${esc(l.label)}<small>${esc(l.market || "")}</small>${
           /* What to tap on the real slip. Bet365 prices corners and cards 3-way
@@ -1222,6 +1268,10 @@
              Corners", and "On Bet365: Arsenal: Over 4 Corners" reads as two
              labels rather than one instruction. */
           l.b365 ? `<small class="b365">On ${esc(S.book)} pick <b>${esc(l.b365)}</b></small>` : ""}</span>
+        <button type="button" class="keep${kept ? " on" : ""}" data-keep="${esc(l.id)}"
+          aria-pressed="${kept}"
+          title="${kept ? "Pinned: every rebuild keeps this leg and fits the rest around it. Tap to unpin."
+                        : "Keep this leg. Build again and HAWK works around it instead of replacing it."}"><i>📌</i>${kept ? "Kept" : "Keep"}</button>
         <button type="button" class="swap" data-swap="${esc(l.id)}"
           title="Not keen on this one? HAWK builds the ticket again without it, at the same price."><i>🔄</i>Swap</button></div>
       <div class="nums">
@@ -1255,6 +1305,11 @@
     // a build containing a prop comes in at 0.741 of fair, one
     // without at 0.924
     priced: !!AB.priced,
+    /* The legs you pinned. The engine has taken `locked` since it was written
+       -- it is the same field Swap uses to hold the rest of the ticket still
+       -- and until now nothing on this page ever sent one, so pressing Build
+       threw away every leg you had added by hand. */
+    locked: abLocked(),
   });
 
   /* Press Build and the page travels to the ticket.
@@ -1440,6 +1495,32 @@
     abControls(); abRow();
   }
 
+  /* Pin or unpin. The redraw is the fiddly half: the pin shows in two places
+     at once -- the leg card on the ticket and the row in the slip -- and they
+     are drawn by different functions.
+
+     When a ticket is on screen, abShow() is the one to call, because it
+     rewrites the slip from the ticket on its way through; calling slip() as
+     well would draw the rows twice. When there is no ticket, abShow has
+     nothing to draw and slip() is the only thing that can show the pin.
+
+     Safe to let abShow rewrite S.slip here: a ticket is only ever on screen
+     alongside a slip it matches, because abFollowSlip re-evaluates the ticket
+     on every slip edit. */
+  function abToggleKeep(id) {
+    if (!id || !abKeepable(id)) return;
+    const i = abKept.indexOf(id);
+    if (i >= 0) abKept.splice(i, 1);
+    // Pinned and banned at once is a contradiction the engine resolves
+    // silently in favour of banned -- `chosen` takes the leg and the candidate
+    // loop never looks at it again. Unban rather than let the pin do nothing.
+    else { abKept.push(id); abBanned = abBanned.filter((x) => x !== id); }
+    abPlan();
+    const t = abOpts[abAt], out = $("#abOut");
+    if (t && out && out.querySelector(".whys")) abShow(t, abOpts.length > 1 ? abAt + 1 : undefined);
+    else slip();
+  }
+
   // one place for the "it didn't work" line under the ticket, so swap and the
   // stepper say it the same way and neither leaves one on screen
   function abNote(text) {
@@ -1460,6 +1541,11 @@
     const current = (t && t.legs ? t.legs.map((l) => l.id) : []);
     if (!current.includes(legId)) return;
     abBanned = [...new Set([...abBanned, legId])];
+    // Swapping a leg you had pinned is you changing your mind, so the pin goes
+    // with it. Leaving it would put the leg straight back on the next build,
+    // which reads as the swap having been ignored.
+    const wasKept = abKept.includes(legId);
+    abKept = abKept.filter((x) => x !== legId);
     let next = null;
     try {
       next = window.HAWK.build({
@@ -1480,6 +1566,8 @@
        to change a leg, not to drop one. */
     if (!next || !next.legs || next.legs.length < current.length) {
       abBanned = abBanned.filter((id) => id !== legId);
+      if (wasKept) abKept = [...new Set([...abKept, legId])];   // nothing changed, so neither does the pin
+      abPlan();
       const p = document.createElement("p");
       p.className = "note";
       p.style.margin = "16px 0 0";
@@ -1493,6 +1581,11 @@
     if (abOpts.length) abOpts[abAt] = next; else abOpts = [next];
     abShow(next, abAt + 1);
     abRow();
+    // Swapping away a leg you had pinned drops the pin above, and the plan
+    // line counts pins — so without this it went on claiming to be keeping a
+    // leg that is no longer on the ticket and no longer kept. Every other
+    // thing that touches abKept redraws the plan; this one did not.
+    abPlan();
   }
 
   /* What a ticket returns per euro at the price HAWK expects Bet365 to show.
@@ -1712,7 +1805,14 @@
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return;
     const hist = e.target.closest && e.target.closest("[data-hist]");
-    if (hist) { e.preventDefault(); e.stopPropagation(); playerCard(hist.dataset.hist); }
+    if (hist) { e.preventDefault(); e.stopPropagation(); playerCard(hist.dataset.hist); return; }
+    /* The pin on a slip row is a <span>, because a row is already a grid of
+       them and a <button> there would bring its own box model. A span given
+       role="button" and a tabindex promises the keyboard it works, and only
+       this makes that true — Enter on a span fires no click of its own. The
+       pin on a ticket leg is a real <button> and needs none of this. */
+    const kp = e.target.closest && e.target.closest(".slip [data-keep]");
+    if (kp) { e.preventDefault(); e.stopPropagation(); abToggleKeep(kp.dataset.keep); }
   });
 
   document.addEventListener("click", (e) => {
@@ -1747,6 +1847,15 @@
       abFollowSlip();
       return;
     }
+
+    /* Both pins, in one place and ABOVE the row handlers below. The pin on a
+       slip row sits inside the row, and the row's own × is read further down,
+       so a click here has to be claimed as the pin before anything containing
+       it gets a look. The pin on a ticket leg is a plain button and would be
+       safe anywhere, but a second handler for the same attribute lower down
+       would never run — one listener, first match wins. */
+    const kp = e.target.closest("[data-keep]");
+    if (kp) { e.preventDefault(); abToggleKeep(kp.dataset.keep); return; }
 
     const drop = e.target.closest("[data-drop]");
     if (drop) {
@@ -1827,6 +1936,8 @@
 
     if (e.target.closest("#clear")) {
       S.slip = [];
+      abKept = [];            // clearing the slip clears what you asked to keep of it
+      abPlan();
       document.querySelectorAll(".leg.on").forEach((b) => {
         b.classList.remove("on"); $(".add", b).textContent = "+";
       });

@@ -2064,6 +2064,43 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 .built .swap:hover i{filter:none;opacity:1}
 @media (max-width:620px){ .built .swap{opacity:1} }
 
+/* KEEP, beside swap. Same component, opposite meaning, so it is the same shape
+   -- but it has a state swap does not: once a leg is pinned the button is not
+   an escape hatch any more, it is a thing that is ON, and it stays lit whether
+   or not you are hovering the card. */
+.built .keep{flex:none;appearance:none;border:0;cursor:pointer;
+  display:inline-flex;align-items:center;gap:5px;padding:5px 8px;
+  background:var(--ink);color:var(--faint);box-shadow:inset 0 0 0 1px var(--rule);
+  font:700 8.5px/1 var(--mono);letter-spacing:.13em;text-transform:uppercase;
+  transition:color .25s var(--film),box-shadow .25s var(--film),opacity .25s var(--film);
+  opacity:.5}
+.built li.why:hover .keep{opacity:1}
+.built .keep:hover{color:var(--gold-hi);box-shadow:inset 0 0 0 1px var(--gold);opacity:1}
+.built .keep i{font-style:normal;font-size:11px;filter:grayscale(1);opacity:.8}
+.built .keep:hover i{filter:none;opacity:1}
+/* Lit exactly the way every other pressed chip in this sheet is lit -- gold
+   text, gold ring, no fill -- so "on" means the same thing here as it does on
+   the settings row six inches above it. */
+.built .keep.on{opacity:1;color:var(--gold-hi);box-shadow:inset 0 0 0 1px var(--gold)}
+.built .keep.on i{filter:none;opacity:1}
+/* The leg itself, so the ticket reads at a glance as "these two are mine".
+   A left edge rather than a background: the card already carries a background
+   and a second one would fight the numbers inside it. */
+.built li.why.kept{box-shadow:inset 0 0 0 1px var(--rule),inset 2px 0 0 var(--gold)}
+@media (max-width:620px){ .built .keep{opacity:1} }
+
+/* The same pin on a slip row, where there is no room for a word — so it is
+   padded out to a thumb and pulled back in by the same amount: the hit area
+   is 23x23 while the glyph still sits on the row's own baseline and the row
+   keeps its height. 11px of pin is readable and unhittable. */
+.slip .row .pin{display:inline-block;cursor:pointer;
+  padding:6px 4px;margin:-6px 0 -6px 4px;
+  font-size:11px;line-height:1;opacity:.28;filter:grayscale(1);
+  transition:opacity .25s var(--film),filter .25s var(--film)}
+.slip .row:hover .pin{opacity:.6}
+.slip .row .pin:hover{opacity:1;filter:none}
+.slip .row .pin.on{opacity:1;filter:none}
+
 /* ------------------------------------------- the build settings, as chips
    Five dropdowns became chip rows: every choice is on the page, and the chip
    is the same component as the price rungs above it, so one gesture works

@@ -1531,7 +1531,24 @@
         : `for the <b>likeliest ticket</b> it can make`}, up to <i>${AB.maxLegs} legs</i>, picking
       ${AB.picks === "value" ? "the legs <i>Bet365 overprices</i>" : `the <i>${esc(made)}</i>`} —
       each one landing between <i>${band}</i>.${
-        AB.priced ? ` Only legs with a real ${esc(S.book)} price.` : " Player props are in, so the price is partly estimated."}${
+        /* THE TWO SETTINGS THAT CANCEL EACH OTHER.
+
+           Focus "Players" builds from player props; the Bet365-priced switch
+           bans every leg the feed has no price for, which is every player
+           prop there has ever been. Both on, and the builder has almost
+           nothing to pick from: measured on Arsenal v City, asking for 4.00
+           came back with a ONE-LEG ticket at 1.28 and the panel said nothing
+           about why.
+
+           Said here rather than fixed by overriding one of them. They are
+           both settings the user pressed, and a panel that quietly undoes a
+           switch you can still see pressed is worse than a panel that tells
+           you the two disagree. */
+        AB.focus === "Players" && AB.priced
+          ? ` <b>But ${esc(S.book)}-priced is on, and it bans every player prop</b> — these two
+             settings cancel, so there is almost nothing to build from. Turn one off.`
+        : AB.priced ? ` Only legs with a real ${esc(S.book)} price.`
+        : " Player props are in, so the price is partly estimated."}${
         AB.favourite ? "" : " It need not start with the favourite."}${
         /* Pins are said in the SETTINGS and not only on the leg they are on,
            because this is the one setting you turn on from somewhere else on

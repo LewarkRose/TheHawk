@@ -2513,7 +2513,26 @@
     // player in it. Clamp the floor to what the build can physically hold, leaving
     // room for the opening result leg — and only ever downwards, so Mix's floor of
     // two is untouched at any size it was already reachable at.
-    minPlayers = Math.max(1, Math.min(minPlayers, maxLegs - 1));
+    /* DOWNWARDS ONLY — which is what the note above always said it did, and
+       what `Math.max(1, ...)` did not do.
+
+       Math.max(1, ...) raised a floor of ZERO up to one. Mix and Players ask
+       for two and four so they never noticed; Match asks for none and never
+       noticed either, because the line below it sets want = "match" and
+       overrides the quota outright. "Stats" (the No result chip) asks for
+       none and has no override, so its first pick demanded a player leg —
+       and with the Bet365-priced switch on, which bans every player prop,
+       there was no player leg to find. The loop broke on the first pass and
+       handed back an EMPTY ticket, at every target, every style, silently.
+       Measured 2026-11-29: Stats returned 0 legs at 2.00, 3.00, 4.00, 6.00
+       and 10.00; with the switch off it returned 3.
+
+       The escape hatches further down (`minPlayers = 0` when nothing fits)
+       are both gated on `focus === "Mix"`, so nothing rescued it either.
+
+       Clamping downwards only leaves every other focus exactly where it was:
+       Mix 2, Players 4, Players-at-two-legs 1. */
+    minPlayers = Math.min(minPlayers, Math.max(0, maxLegs - 1));
     // Legs the price book does not offer in this league are not candidates: a
     // build is a thing you go and place. Locking one still works, because
     // `chosen` takes locked legs by id below -- asking for one explicitly is a

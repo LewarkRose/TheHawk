@@ -186,6 +186,29 @@ img{display:block;max-width:100%}
   padding-top:9px;border-top:1px solid var(--rule);font:400 11px/1 var(--mono);color:var(--faint)}
 .bdrawer .dbet .f b{color:var(--gold-hi);font-weight:400}
 .bdrawer .dnone{margin:0;padding:26px 4px;font-size:12.5px;line-height:1.8;color:var(--faint)}
+/* ------------------------------------------------- the fixtures drawer
+   The bets drawer's shell holding the day's card, so moving from one match to
+   the next is one tap instead of a trip back through Scores. */
+.bdrawer.fxd .dlist{padding:12px 14px 14px}
+.bdrawer .fxg{margin:15px 0 7px;font:700 8.5px/1 var(--mono);letter-spacing:.16em;
+  text-transform:uppercase;color:var(--faint)}
+.bdrawer .fxg:first-child{margin-top:0}
+.bdrawer .fxr{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:10px;
+  align-items:center;text-decoration:none;color:inherit;margin-bottom:6px;
+  padding:10px 12px;background:var(--ink);box-shadow:inset 0 0 0 1px var(--rule);
+  transition:box-shadow .3s var(--film),color .3s var(--film)}
+.bdrawer .fxr:hover{box-shadow:inset 0 0 0 1px var(--rule-2);color:var(--text)}
+.bdrawer .fxr .t{font:400 10.5px/1 var(--mono);color:var(--faint);
+  font-variant-numeric:tabular-nums}
+.bdrawer .fxr .nm{min-width:0;font-size:12.5px;line-height:1.35}
+.bdrawer .fxr .nm i{font-style:normal;color:var(--faint);margin:0 3px}
+.bdrawer .fxr .s{font:700 11px/1 var(--mono);color:var(--muted);
+  font-variant-numeric:tabular-nums}
+.bdrawer .fxr .s.live{color:var(--up)}
+/* the one you are on: lit and edged, the same way a kept leg is */
+.bdrawer .fxr.on{color:var(--gold-hi);
+  box-shadow:inset 0 0 0 1px var(--rule),inset 2px 0 0 var(--gold)}
+.bdrawer .fxr.on .t,.bdrawer .fxr.on .s{color:var(--gold)}
 .bdrawer .dft{padding:14px 20px;border-top:1px solid var(--rule)}
 .bdrawer .dft .btn{width:100%;justify-content:center}
 /* the alerts stack where the drawer now is, so they step aside for it */
@@ -1057,12 +1080,16 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 .opts button[aria-pressed="true"] span{color:var(--muted)}
 .opts button .ok{color:var(--up)}
 /* the chips are ORDERED by this, so it has to be legible on them */
-.opts button .back{display:block;margin-top:4px;font-style:normal;
+/* NOT `.back`. The match page carries a bare `.back{}` for the hero's Scores
+   link, and a chip reusing the name inherited its entrance animation -- the
+   euro figure ran `rise` on every load. hawk.css is one flat namespace and a
+   two-syllable class name is not a scope. */
+.opts button .optcost{display:block;margin-top:4px;font-style:normal;
   font:700 11px/1 var(--mono);letter-spacing:.02em;color:var(--muted);
   font-variant-numeric:tabular-nums}
-.opts button .back.ok{color:var(--up)}
-.opts button[aria-pressed="true"] .back{color:var(--gold-hi)}
-.opts button[aria-pressed="true"] .back.ok{color:var(--up)}
+.opts button .optcost.ok{color:var(--up)}
+.opts button[aria-pressed="true"] .optcost{color:var(--gold-hi)}
+.opts button[aria-pressed="true"] .optcost.ok{color:var(--up)}
 
 /* ------------------------------------------------------------ auto-build --
    The settings HAWK builds from. Quiet controls: a page that already asks you

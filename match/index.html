@@ -40,6 +40,10 @@
   font:700 9.5px/1 var(--mono);letter-spacing:.17em;text-transform:uppercase;color:var(--faint);
   transition:color .4s var(--film);animation:rise .8s .05s var(--film) both}
 .back:hover{color:var(--gold-hi)}
+.hnav{display:flex;align-items:center;gap:clamp(14px,2.4vw,24px);flex-wrap:wrap}
+/* same component as the Scores link beside it, because it does the same job --
+   it just opens the card here instead of going to it */
+.back.fxnav{appearance:none;border:0;background:none;cursor:pointer;padding:0}
 /* Where the page lands when you press Build. The nav is sticky and its height
    is measured into --navh by hawk-nav.js (a phone bar is not the desktop one),
    so the offset follows it rather than hardcoding the 88px the rail uses. */
@@ -51,7 +55,8 @@
 <header class="hero">
   <canvas aria-hidden="true" data-bg="ground"></canvas>
   <div class="wrap">
-    <a class="back" href="../scores/">← Scores</a>
+    <div class="hnav"><a class="back" href="../scores/">← Scores</a>
+      <button type="button" class="back fxnav" id="fxNav" aria-expanded="false">⇄ Other matches</button></div>
     <div style="margin-top:18px"><span class="tag" id="tag"><span class="dot off"></span>Reading the match</span></div>
 
     <div class="fx" id="fx" hidden>
@@ -910,6 +915,49 @@
 
   /* What it is about to do, in a sentence. The old builder's best idea: six
      dropdowns tell you the settings and none of them tells you the plan. */
+  /* WHAT THIS TARGET COSTS, ON THIS MATCH.
+
+     The record cannot answer it. Across the 435 struck builders the median leg
+     count is 3 at every price from 2.00 to 5.00 and the cut even falls slightly
+     as the ticket lengthens -- because that sample mixes matches, and a 3.00 on
+     a one-sided game is a different shape from a 3.00 on a close one.
+
+     Hold the match still and it is sharp, mechanical and worth saying, because
+     autoBuild stacks legs until the price clears your target and leg count is
+     the whole of the cut. Auxerre v Marseille, measured: 1.20+ one leg at 0.998
+     back, 2.00+ two at 0.916, 3.00+ three at 0.857, 5.00+ three at 0.819.
+
+     So compute it rather than quote an average. One build is about 6ms on a
+     match already simulated -- the simulation is the expensive part and it has
+     already run -- which is cheap enough to answer honestly while you drag. The
+     trailing wait is only to stop a drag running sixty of them a second. */
+  let abCostTimer = 0;
+  function abAimCost(now) {
+    clearTimeout(abCostTimer);
+    const run = () => {
+      const says = $(".aim .says");
+      if (!says) return;
+      const t = +AB.target || 0;
+      // Before the match is read there is nothing to build, so say the old
+      // thing rather than a number HAWK has not earned yet.
+      if (!S.m || !window.HAWK) {
+        says.innerHTML = `<b>the likeliest build</b>${t >= 1.2 ? "that clears it" : "it can make"}`;
+        return;
+      }
+      let b = null;
+      try { b = window.HAWK.build(abBody()); } catch { /* below */ }
+      const legs = b && b.legs ? b.legs.length : 0;
+      const cut = legs && b.b365 > 1 && b.p > 0 ? 1 / (b.b365 * b.p) : null;
+      if (!cut) {
+        says.innerHTML = `<b>nothing fits</b>at that price with these settings`;
+        return;
+      }
+      says.innerHTML = `<b>${plural(legs, "leg")} · €${(1 / cut).toFixed(2)} back</b>per €1
+        staked, on this match`;
+    };
+    if (now) run(); else abCostTimer = setTimeout(run, 140);
+  }
+
   function abPlan() {
     const el = $("#abPlan");
     if (!el) return;
@@ -941,6 +989,8 @@
             ${AB.maxLegs}-leg limit, so the ticket is those and nothing else.`
           : ` Keeping <b>${kept}</b> leg${kept === 1 ? "" : "s"} you pinned, and
             building the rest around ${kept === 1 ? "it" : "them"}.`) : ""}`;
+    // every settings redraw ends here, and so does the slider's own handler
+    abAimCost();
   }
 
   /* WHAT THE TICKET COSTS YOU. The book's implied chance over HAWK's: 1.00 is
@@ -1743,7 +1793,7 @@
              `, so ${((cut - 1) * 100).toFixed(0)}% of it is ${esc(S.book)}'s cut`}`
           : `no ${esc(S.book)} price to judge it by`}">
         <b>${i + 1}</b><span>${(t.legs || []).length} legs · ${odds(t.b365)}</span>
-        <em class="back${good ? " ok" : ""}">${back ? `€${back.toFixed(2)}` : "—"}${
+        <em class="optcost${good ? " ok" : ""}">${back ? `€${back.toFixed(2)}` : "—"}${
           good ? " ✓" : ""}</em></button>`;
     }).join("");
     box.hidden = false;
@@ -2098,6 +2148,109 @@
   /* The settings used to be <select>s and this listened for "change". They are
      chips now and a button fires "click", so the work moved up into the click
      handler beside the steppers. Nothing listens here any more. */
+
+  /* ------------------------------------------------- MOVING BETWEEN MATCHES
+     The only way off this page was back to Scores and in again: two
+     navigations and a scroll, to reach a fixture three rows under the one you
+     had just read. This is the bets drawer's own component -- same shell, same
+     slide, same Escape -- holding the day's card instead of your tickets.
+
+     The day is THIS match's kickoff, not today. Open tomorrow night's game and
+     the list you want is tomorrow's, and a drawer showing today would be
+     answering a question nobody asked. */
+  let fxDrawer = null, fxDay = "";
+
+  function fxDayOf() {
+    const k = S.m && S.m.kickoff ? new Date(S.m.kickoff) : new Date();
+    const d = isNaN(k.getTime()) ? new Date() : k;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  const fxShell = (body, day) => `<div class="dhd"><h4>Other matches</h4>
+      <button type="button" class="x" data-fxclose aria-label="Close">✕</button></div>
+    <div class="dlist">${body}</div>
+    <div class="dft"><a class="btn ghost btn-sm" href="../scores/${
+      day ? `?day=${encodeURIComponent(day)}` : ""}">Open the full card</a></div>`;
+
+  function fxToggle(on) {
+    if (!fxDrawer) {
+      fxDrawer = document.createElement("aside");
+      fxDrawer.className = "bdrawer fxd";
+      document.body.appendChild(fxDrawer);
+      fxDrawer.addEventListener("click", (e) => {
+        if (e.target.closest("[data-fxclose]")) fxToggle(false);
+      });
+      // its own Escape: the bets drawer binds one too, and each closes itself
+      addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && fxDrawer.classList.contains("on")) fxToggle(false);
+      });
+    }
+    const want = on == null ? !fxDrawer.classList.contains("on") : on;
+    fxDrawer.classList.toggle("on", want);
+    document.body.classList.toggle("drawn", want);
+    const btn = $("#fxNav");
+    if (btn) btn.setAttribute("aria-expanded", String(want));
+    if (want) fxFill();
+  }
+
+  async function fxFill() {
+    const day = fxDayOf();
+    // Only the first open of a given day shows "reading" -- re-opening a list
+    // you already have should not blink it away and fetch it again.
+    if (fxDay !== day) fxDrawer.innerHTML = fxShell(`<p class="dnone">Reading the day's card…</p>`, day);
+    let games = null;
+    try { games = await window.HAWK.scores(day); } catch { /* below */ }
+    if (!fxDrawer.classList.contains("on")) return;      // closed while it loaded
+    if (!games || !games.length) {
+      fxDrawer.innerHTML = fxShell(games
+        ? `<p class="dnone">Nothing on this day in the leagues HAWK covers.</p>`
+        : `<p class="dnone">365Scores didn't answer just now. Try again in a moment.</p>`, day);
+      return;
+    }
+    fxDay = day;
+    const by = new Map();
+    for (const g of games) {
+      const k = g.league || "Other";
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(g);
+    }
+    const hhmm = (iso) => {
+      const d = new Date(iso);
+      return isNaN(d.getTime()) ? "" : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    };
+    /* The league you are IN goes first. The feed's own order put Ligue 1
+       eighteenth of twenty-two, so the match you were reading sat under eighty
+       rows of Argentina and Major League Soccer -- scrolled to, but only
+       because the code goes and finds it. The rest follow the day as it is
+       played, earliest kickoff first, so the list reads like an evening. */
+    const first = (S.m && S.m.league) || S.league || "";
+    const earliest = (list) => list.reduce((a, g) => (String(g.kickoff) < a ? String(g.kickoff) : a), "9");
+    const rows = [...by.entries()].sort((a, b) =>
+      (b[0] === first) - (a[0] === first) || earliest(a[1]).localeCompare(earliest(b[1]))
+    ).map(([lg, list]) => {
+      list.sort((a, b) => String(a.kickoff).localeCompare(String(b.kickoff)));
+      return `<div class="fxg">${esc(lg)}</div>` + list.map((g) => {
+        const here = String(g.id) === String(S.id);
+        const live = g.status === 3 || (g.clock && g.status !== 2);
+        const sc = g.score && g.score[0] != null && g.score[1] != null
+          ? `${g.score[0]}–${g.score[1]}` : "";
+        return `<a class="fxr${here ? " on" : ""}" href="?league=${encodeURIComponent(g.league || "")}&id=${
+          encodeURIComponent(g.id)}"${here ? ' aria-current="page"' : ""}>
+          <span class="t">${esc(live && g.clock ? g.clock : hhmm(g.kickoff))}</span>
+          <span class="nm">${esc(g.home)} <i>v</i> ${esc(g.away)}</span>
+          <span class="s${live ? " live" : ""}">${esc(sc)}</span></a>`;
+      }).join("");
+    }).join("");
+    fxDrawer.innerHTML = fxShell(rows, day);
+    // put the match you are on in view rather than making you hunt the list
+    const mine = fxDrawer.querySelector(".fxr.on");
+    if (mine) { try { mine.scrollIntoView({ block: "center" }); } catch { /* old Safari */ } }
+  }
+
+  {
+    const btn = $("#fxNav");
+    if (btn) btn.addEventListener("click", () => fxToggle());
+  }
 
   // the target slider: logarithmic, so the travel is spent where prices live
   const fromSlider = (v) => 1.5 * Math.pow(25 / 1.5, v / 100);

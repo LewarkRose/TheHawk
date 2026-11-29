@@ -740,6 +740,13 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 .skel{color:var(--faint);font:400 13px/1.8 var(--sans)}
 .note{margin:clamp(18px,2.4vw,26px) 0 0;max-width:70ch;font-size:12.5px;line-height:1.8;color:var(--faint)}
 .note b{color:var(--muted)}
+/* a button that reads as a link, inside a paragraph of notes: the one way from
+   the builder to the list you pick a leg by hand from */
+.note .jump{appearance:none;border:0;background:none;padding:0;cursor:pointer;
+  font:inherit;color:var(--gold-hi);
+  border-bottom:1px solid rgba(212,169,78,.45);
+  transition:border-color .25s var(--film)}
+.note .jump:hover{border-bottom-color:var(--gold-hi)}
 
 /* a grid whose cells are separated by hairlines, so there are no boxes to
    look at.

@@ -43,7 +43,7 @@
 /* Where the page lands when you press Build. The nav is sticky and its height
    is measured into --navh by hawk-nav.js (a phone bar is not the desktop one),
    so the offset follows it rather than hardcoding the 88px the rail uses. */
-#abOut{scroll-margin-top:calc(var(--navh,91px) + 18px)}
+#abOut,#selWrap{scroll-margin-top:calc(var(--navh,91px) + 18px)}
 </style>
 </head>
 <body>
@@ -188,7 +188,14 @@
             <div id="abOut"></div>
             <p class="note">HAWK picks legs that fit the price you asked for, then checks the whole
               ticket together. <b>The Bet365 figure is an estimate</b> of what their builder would
-              pay, not a price from the feed — type their real one in the slip for a verdict.</p>
+              pay, not a price from the feed — type their real one in the slip for a verdict.
+              <!-- THE ONE ROUTE TO A LEG OF YOUR OWN. Selections is the block that
+                   does it, and it sits shut, most of a screen up the page, under a
+                   heading that says nothing about the builder. The pin made a
+                   hand-picked leg survive a build; it did nothing to help you find
+                   where to pick one, and a feature you cannot find is not shipped. -->
+              Want one of your own on it? <button type="button" class="jump" id="goSel">Pick a leg
+              by hand</button>, then pin it — the build fits the rest around yours.</p>
           </div>
         </details>
       </div>
@@ -946,9 +953,17 @@
      two legs, 13.4% on three, 17.1% on four. That is 4.1% a leg compounding,
      near enough exactly -- Bet365 adds no builder surcharge, the singles'
      margins simply multiply, which is why a leg costs about the same wherever
-     you put it. Legs that MOVE TOGETHER cost less than the compounding says: a
-     strongly correlated two-leg builder came out at 4.9% against 11.0% for a
-     weakly correlated one, the cheapest cell in the whole record (4.2 sigma).
+     you put it. Leg count is the whole of the shape cost, and the board's own
+     13,101 graded tickets say the same about what you keep: 0.84 back per euro
+     on two legs, 0.74 on three, 0.67 on four, 0.60 on five.
+
+     A correlation term was claimed here on the day and is NOT in this number.
+     Across the 435 struck bets a strongly correlated two-leg builder read 4.9%
+     against 11.0% for a weakly correlated one, which looked like 4.2 sigma.
+     `tickets.byAgree` on graded.json settles it the other way on 13,101: the
+     most correlated bucket returns 0.688, the WORST of the four, against 0.765
+     for the middle. Leg count is real; correlation was 54 bets. Do not put it
+     back without a sample that size behind it.
 
      Honest before you type the real price in, too: HAWK's estimate of the
      Bet365 builder price was out by +0.1% (se 0.4) across those same 435
@@ -1389,12 +1404,37 @@
      button. Picking another option, swapping a leg and stepping a line all
      redraw the same panel through abShow, and none of them should yank the
      page out from under you. */
+  /* GO THERE, AND ACTUALLY GO. A smooth `scrollIntoView` is inert in some
+     contexts: measured doing nothing at all -- not slowly, nothing -- in the
+     desktop app's own browser pane, with prefers-reduced-motion off and the
+     document not hidden. Which means this reveal, the one the gold button
+     fires, has been silently failing there since it was written, and so would
+     any new jump copied from it.
+
+     So ask for smooth, then check. If the page has not moved a single pixel
+     shortly after and the target is still nowhere near the top, jump instead.
+     The "has not moved" test is also the courtesy: if you started scrolling
+     yourself in those few hundred milliseconds, it leaves you alone. */
+  function abGoTo(el) {
+    if (!el) return;
+    const from = window.scrollY;
+    const still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    try { el.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" }); }
+    catch { el.scrollIntoView(); }      // older Safari: no options object
+    if (still) return;
+    setTimeout(() => {
+      // 120 clears the scroll-margin above, so a block already parked under
+      // the nav is left where it is rather than re-scrolled to the same place
+      if (Math.abs(window.scrollY - from) < 2 && Math.abs(el.getBoundingClientRect().top) > 120) {
+        try { el.scrollIntoView({ block: "start" }); } catch { el.scrollIntoView(); }
+      }
+    }, 450);
+  }
+
   function abReveal() {
     const out = $("#abOut");
     if (!out || !out.firstChild) return;
-    const still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    try { out.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" }); }
-    catch { out.scrollIntoView(); }     // older Safari: no options object
+    abGoTo(out);
   }
 
   function abBuild() {
@@ -2031,6 +2071,16 @@
     if (e.target.closest("#toVault")) { toVault(); return; }
     if (e.target.closest("#toAcca")) { toAcca(); return; }
 
+    /* Open Selections and go there. `open = true` fires the element's own
+       toggle listener, so hawk-fold.js stores it under hawk.fold.selections
+       and it is still open next visit -- going looking for it once should be
+       the last time. Opened BEFORE the scroll, so the block has its full
+       height by the time anything measures where it ends up. */
+    if (e.target.closest("#goSel")) {
+      const sel = $("#selWrap");
+      if (sel) { sel.open = true; abGoTo(sel); }
+      return;
+    }
     if (e.target.closest("#clear")) {
       S.slip = [];
       abKept = [];            // clearing the slip clears what you asked to keep of it

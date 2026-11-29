@@ -1143,6 +1143,14 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 .opts button .optcost{display:block;margin-top:4px;font-style:normal;
   font:700 11px/1 var(--mono);letter-spacing:.02em;color:var(--muted);
   font-variant-numeric:tabular-nums}
+/* the chance the row is sorted by, above the cost it is not. Quieter than the
+   euro figure because it is the ordering, not the verdict -- and shown at all
+   because ranking on a number no chip prints is the fault this row already
+   had once. <s> for no reason but that it is the shortest tag going; the
+   line-through is turned off here. */
+.opts button .optcost s{display:block;margin-bottom:3px;text-decoration:none;
+  font:700 9.5px/1 var(--mono);letter-spacing:.06em;color:var(--faint)}
+.opts button[aria-pressed="true"] .optcost s{color:var(--gold)}
 .opts button .optcost.ok{color:var(--up)}
 .opts button[aria-pressed="true"] .optcost{color:var(--gold-hi)}
 .opts button[aria-pressed="true"] .optcost.ok{color:var(--up)}

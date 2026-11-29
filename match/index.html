@@ -1767,7 +1767,28 @@
     try {
       const n = Math.max(2, Math.min(8, +AB.options || 5));
       const r = window.HAWK.buildOptions({ ...body, options: n }, n);
-      /* CHEAPEST FIRST. This used to run down the chance to land, so option 1
+      /* LIKELIEST FIRST, COST BESIDE IT. Asked for by Lewzu, 29 Nov 2026,
+         after a day of the list running cheapest-first.
+
+         Worth keeping the history straight, because the order has now been
+         both ways in one day and for opposite reasons. It ran on chance
+         originally, with the chips showing only legs and price -- ranked by a
+         figure none of them displayed. That is what got changed this morning:
+         not the chance itself, but ranking on a hidden number.
+
+         So chance leads again and the chip prints it. Both numbers are on
+         every chip now, which is the thing that was actually wrong before, and
+         the row is honest either way round: you can see what you are being
+         sorted by and what it costs you.
+
+         The old note, kept because the measurement in it stands: a high chance
+         is a short price, and over the 435 settled builders the two are not
+         related -- the 44.9% tickets returned less than the 20.9% ones. Chance
+         is what you want to lead on; it is not what decides whether a book of
+         these makes money. That is the euro figure sitting next to it.
+
+         The old reasoning, verbatim:
+         CHEAPEST FIRST. This used to run down the chance to land, so option 1
          was whichever ticket the "26.4% LANDS" bar read highest for -- and a
          high chance is a short price, which says nothing about whether the
          price covers it. Over the 435 settled builders in the log the two are
@@ -1796,7 +1817,7 @@
       const want = +body.target >= 1.2 ? +body.target : 0;
       const abReaches = (t) => (want && abPrice(t) >= want - 0.005 ? 1 : 0);
       abOpts = ((r && r.options) || []).slice()
-        .sort((a, b) => abReaches(b) - abReaches(a) || abCost(a) - abCost(b) || abPrice(b) - abPrice(a));
+        .sort((a, b) => abReaches(b) - abReaches(a) || ((b.p || 0) - (a.p || 0)) || abCost(a) - abCost(b));
       /* What this build was asked for. Only a build can fall short of a target
          -- a slip you edited by hand was never aiming at one -- so the note
          below reads this rather than the live setting, and a re-price drops it
@@ -2083,8 +2104,8 @@
              `, so ${((cut - 1) * 100).toFixed(0)}% of it is ${esc(S.book)}'s cut`}`
           : `no ${esc(S.book)} price to judge it by`}">
         <b>${i + 1}</b><span>${(t.legs || []).length} legs · ${odds(t.b365)}</span>
-        <em class="optcost${good ? " ok" : ""}">${back ? `€${back.toFixed(2)}` : "—"}${
-          good ? " ✓" : ""}</em></button>`;
+        <em class="optcost${good ? " ok" : ""}"><s>${pct(t.p, 0)}</s>${
+          back ? `€${back.toFixed(2)}` : "—"}${good ? " ✓" : ""}</em></button>`;
     }).join("");
     box.hidden = false;
   }

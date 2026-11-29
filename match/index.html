@@ -2007,9 +2007,28 @@
     // a percentage in the settings, a probability to the engine
     minLeg: (+AB.minLeg || 0) / 100,
     favourite: !!AB.favourite, extras: !!AB.extras,
-    // never offered before, and it is the setting that matters most:
-    // a build containing a prop comes in at 0.741 of fair, one
-    // without at 0.924
+    /* WHY THIS SWITCH IS ON BY DEFAULT — and it is NOT the reason that used
+       to be written here.
+
+       The old note: "a build containing a prop comes in at 0.741 of fair,
+       one without at 0.924". Re-measured 2026-11-29 over 621 single-match
+       builders in the log, the raw gap is real and nearly as big: 0.805 of
+       fair with a prop against 0.893 without.
+
+       But the prop tickets carry 4.8 legs and the clean ones 2.9, and the
+       cut grows with leg count on its own — 8.0% / 13.4% / 17.1% at two,
+       three and four legs over 435 struck builders. Hold leg count still and
+       the prop effect is −0.012 of fair, inside a noise band of −0.068 to
+       +0.045 across the 55 prop tickets that have a real comparison. At 2,
+       3 and 4 legs the gaps are −0.008, −0.008 and −0.014.
+
+       So the switch does not save you eighteen points, or nine, and on this
+       evidence it may not save you anything. What it does is keep every leg
+       on the ticket to one Bet365 actually quotes, which is the only reason
+       the price under the build is a reading rather than an estimate —
+       props are never in the feed, so HAWK invents their price from its own
+       slips. That is worth defaulting to, and it is a different claim from
+       the one it replaced. Do not restore the old number. */
     priced: !!AB.priced,
     /* The legs you pinned. The engine has taken `locked` since it was written
        -- it is the same field Swap uses to hold the rest of the ticket still

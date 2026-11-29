@@ -2976,10 +2976,58 @@
         name: p.name, pos: p.pos, status: p.status, photo: p.photo, photo2: p.photo2 || null, start_p: p.start_p, doubtful: p.doubtful, sh90: p.sh90, sot90: p.sot90,
         g90: p.g90, c90: p.c90, x: p.x, sv90: p.sv90, minutes: p.minutes, has_data: p.has_data, recent: p.recent,
         recent_starts: p.recent_starts, field: p.field, num: p.num, short: p.short, teamMins: p.teamMins }))])),
-      warnings: an.warnings, value: { book: PRICE_BOOK, legs: value }, sims: sim.n, missing: an.missing || { home: [], away: [] },
+      warnings: an.warnings, value: { book: PRICE_BOOK, legs: value }, sims: sim.n, missing: missingWithMinutes(an),
       upset: upsetRadar(an, M, squads, sim.exp), tie: tieInfo(an),
     };
   }
+  /* TEAM NEWS, WITH THE ONE THING THAT MAKES IT ANALYSIS.
+
+     365Scores names who is injured, suspended or doubtful, with the reason and
+     a return date, and it has them three days out with no lineup published --
+     Brentford v Arsenal on 2 Dec listed seven Brentford absences while both
+     lineups still read "Not published". That list has been reaching the match
+     object since it was written and nothing has ever drawn it.
+
+     A list is not a read, though. "Saka is out" and "Saka is out, and he has
+     played 390 of the last 450 minutes" are different sentences, and only the
+     second one tells you whether it matters. The upset radar has been doing
+     this lookup privately for its own one-line verdict (regularsOut, 270
+     minutes and up); this hands the same number to anything that wants it.
+
+     THE WINDOW HAS TO BE HIS, NOT THE TEAM'S. The obvious measure is minutes
+     in the side's last five games, which is what `regularsOut` in the upset
+     radar uses -- and it is wrong for exactly the players this block is about.
+     Measured here: Bukayo Saka has 9, 90, 26, 90 and 80 minutes in his last
+     five appearances and **zero** in Arsenal's last five, because he has been
+     injured for all of them. A man out for three weeks fails a "is he a
+     regular" test built on the weeks he was injured, so the test says the one
+     absence that matters least matters not at all.
+
+     So: minutes in HIS last five appearances, and how long ago the most recent
+     one was. The 270 bar is kept, which is the same 54 minutes a game the
+     radar meant, just counted over games he was available for.
+
+     `mins` is null rather than 0 when the player is not in the stats file at
+     all -- a man nobody has a record for is not a man who played nowhere, and
+     the card has to tell those apart. */
+  function missingWithMinutes(an) {
+    const out = { home: [], away: [] };
+    for (const side of ["home", "away"]) {
+      const rows = playerRows(an.players[side === "home" ? 0 : 1]) || [];
+      const names = rows.map((p) => p.name);
+      out[side] = ((an.missing || {})[side] || []).map((m) => {
+        const hit = names.length ? bestMatch(m.name, names, 0.6) : null;
+        const p = hit ? rows.find((r) => r.name === hit) : null;
+        const last5 = p ? (p.matches || []).slice(0, 5) : null;
+        const mins = last5 && last5.length ? last5.reduce((s, x) => s + (x.minutes || 0), 0) : null;
+        return { ...m, mins, apps: last5 ? last5.length : null,
+                 lastTs: last5 && last5.length ? last5[0].ts || null : null,
+                 regular: mins == null ? null : mins >= 270 };
+      });
+    }
+    return out;
+  }
+
   function entryFor(id) {
     const e = matches.get(String(id));
     if (!e) throw new Error("match not loaded — open it again");

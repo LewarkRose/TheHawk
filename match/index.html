@@ -132,6 +132,15 @@
   </div>
 </details>
 
+<!-- Who is NOT playing, above who is. A lineup answers "who starts"; this
+     answers the question you ask first, and it is the one block on the page
+     that is worth reading three days out. -->
+<details class="sub fold" id="newsWrap" data-fold="teamnews" hidden>
+  <summary><div class="wrap"><div class="lede"><h3><span class="emj">🩹</span>Team news</h3><span
+    class="n" id="newsN"></span><span class="mk-t"></span></div></div></summary>
+  <div class="wrap"><div id="teamnews"></div></div>
+</details>
+
 <details class="sub fold" id="luWrap" data-fold="lineups" data-open-default hidden>
   <summary><div class="wrap"><div class="lede"><h3><span class="emj">👕</span>Lineups</h3><span class="n" id="luN"></span><span class="mk-t"></span></div></div></summary>
 
@@ -734,6 +743,7 @@
     numbers(m);
     upset(m);
     scoreGrid(m);
+    teamNews(m);
     lineups(m);
     meta(m);          // after lineups: it moves the bell and the table button in
     markets();
@@ -746,6 +756,67 @@
   /* The XIs, when there is one. HAWK.match() already carries m.players and
      m.lineups, so this costs no extra call — the page was holding the data
      and simply not drawing it. */
+  /* WHO IS MISSING. The data has been arriving in `m.missing` since it was
+     written and nothing drew it -- 365Scores gives the name, the position, the
+     injury and the expected return, three days before a lineup exists.
+
+     Sorted by minutes played, not alphabetically, because that is the whole
+     point: the man who has played 390 of the last 450 is the story and the
+     one with 12 is not. A player the stats file has never heard of sorts last
+     and says so rather than being quietly ranked as a nobody.
+
+     "Doubtful" is kept apart from "out". 365Scores marks both as Missing and
+     only distinguishes them in the return field, so a man "Doubtful for the
+     match" is still a maybe and must not be counted among the definites. */
+  // how long since he last kicked a ball, from the feed's unix seconds
+  const ago = (ts) => {
+    const d = Math.round((Date.now() / 1000 - ts) / 86400);
+    return !isFinite(d) || d < 0 ? "" : d === 0 ? "today" : d === 1 ? "yesterday"
+      : d < 14 ? `${d}d ago` : d < 60 ? `${Math.round(d / 7)}w ago` : `${Math.round(d / 30)}mo ago`;
+  };
+
+  function teamNews(m) {
+    const box = $("#teamnews");
+    if (!box) return;
+    const miss = m.missing || { home: [], away: [] };
+    const doubtful = (p) => p.status === "Doubtful" || /doubtful/i.test(p.back || "");
+    const total = ["home", "away"].reduce((n, s) => n + (miss[s] || []).length, 0);
+    if (!total) {
+      box.innerHTML = `<p class="note" style="margin:0">365Scores lists nobody missing for either
+        side. That is not the same as a clean bill of health — it is what the feed has.</p>`;
+      $("#newsN").textContent = "none listed";
+      $("#newsWrap").hidden = false;
+      return;
+    }
+    const side = (s) => {
+      const list = [...(miss[s] || [])].sort((a, b) =>
+        (doubtful(a) - doubtful(b)) || ((b.mins == null ? -1 : b.mins) - (a.mins == null ? -1 : a.mins)));
+      const name = s === "home" ? m.home : m.away;
+      const outN = list.filter((p) => !doubtful(p)).length;
+      return `<div class="tn-side">
+        <div class="tn-hd"><b>${esc(name)}</b><span>${outN} out${
+          list.length - outN ? ` · ${list.length - outN} doubtful` : ""}</span></div>
+        ${list.map((p) => `<div class="tn-row${doubtful(p) ? " maybe" : ""}${p.regular ? " key" : ""}">
+          <span class="pos">${esc(p.pos || "–")}</span>
+          <span class="who"><b>${esc(p.name)}</b>${
+            p.reason ? `<i>${esc(p.reason)}</i>` : doubtful(p) ? `<i>doubtful</i>` : ""}</span>
+          <span class="mins">${p.mins == null ? '<em title="not in the stats file">no record</em>'
+            : `${p.mins}′<em>${p.apps === 5 ? "" : ` in ${plural(p.apps, "app")}`}${
+              p.lastTs ? ` · ${ago(p.lastTs)}` : ""}</em>`}</span>
+          <span class="back">${esc(p.back && !/doubtful/i.test(p.back) ? p.back : "")}</span>
+        </div>`).join("")}</div>`;
+    };
+    box.innerHTML = `<div class="tn">${side("home")}${side("away")}</div>
+      <p class="note">Minutes are <b>his last five appearances</b>, not the side's last five
+        games — a man injured for a month played none of those, which would read as "not a
+        regular" for the one absence that matters most. Bold is 270+, the same 54 minutes a
+        game the upset radar means. From 365Scores' injury list: as right as they are, and
+        silent about anyone merely being rested.</p>`;
+    const outAll = ["home", "away"].reduce((n, s) => n + (miss[s] || []).filter((p) => !doubtful(p)).length, 0);
+    $("#newsN").textContent = `${outAll} out${total - outAll ? ` · ${total - outAll} doubtful` : ""}`;
+    $("#newsWrap").hidden = false;
+  }
+
   function lineups(m) {
     if (!window.HAWKLineups) return;
     if (!window.HAWKLineups.render($("#lineups"), m, { gameId: S.id })) return;

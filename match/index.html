@@ -1210,12 +1210,29 @@
         : `Opened on the <b>favourite's side</b> — the build starts there and fits the rest
            around it.`}</span></li>`);
     } else {
-      lines.push(`<li><i>🔗</i><span>${i === 0
-        ? "The first leg — the others are picked to go with it."
-        : `Picked to sit with ${n === 2 ? "the other one" : "the legs above"}: HAWK prices them together,
-           not one after another.${l.cond != null && l.p > 0 && Math.abs(l.cond - l.p) >= 0.02
-             ? ` <b>${pct(l.p, 0)}</b> on its own, <b>${pct(l.cond, 0)}</b> once they land \u2014 they
-                 ${l.cond > l.p ? "pull together" : "pull against each other"}.` : ""}`}</span></li>`);
+      /* THE LINE THAT CLAIMED AUTHORSHIP. "Picked to sit with the other one"
+         says who chose the leg, and it was printed over legs nothing chose:
+         one you pinned, one you ticked in Selections, and -- because a `why`
+         only lives as long as the build that made it -- every leg on a ticket
+         you have since stepped a line on or edited the slip under. Worse, it
+         reads as the REASON the leg is there, which it never was: sitting
+         well with the rest is a filter a candidate has to pass, not the thing
+         that wins it the slot, and the criterion that did is on the line
+         below. Position and joint pricing are true in every one of those
+         cases. "Picked" is not, so it is left to the line that earns it. */
+      const pull = l.cond != null && l.p > 0 && Math.abs(l.cond - l.p) >= 0.02
+        ? ` <b>${pct(l.p, 0)}</b> on its own, <b>${pct(l.cond, 0)}</b> once they land \u2014 they
+            ${l.cond > l.p ? "pull together" : "pull against each other"}.` : "";
+      // Nothing chose it but you. Read off the pin rather than off the build,
+      // so it survives a re-price -- which drops every `why` on the ticket.
+      const mine = !w && abKept.includes(l.id);
+      lines.push(`<li><i>${mine ? "📌" : "🔗"}</i><span>${mine
+        ? `<b>Your leg.</b> You pinned it, so the rest of the ticket was built around it and
+           priced with it.${pull}`
+        : i === 0
+          ? "The first leg on the ticket — the rest are priced with it, not one after another."
+          : `On the ticket with ${n === 2 ? "the other one" : "the legs above"}: HAWK prices them
+             together, not one after another.${pull}`}</span></li>`);
     }
     // 2b. the choice itself
     if (w && w.role === "picked") {

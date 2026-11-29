@@ -957,8 +957,27 @@
         says.innerHTML = `<b>nothing fits</b>at that price with these settings`;
         return;
       }
-      says.innerHTML = `<b>${plural(legs, "leg")} · €${(1 / cut).toFixed(2)} back</b>per €1
-        staked, on this match`;
+      /* IT SAYS WHAT IT IS. This ran one build at your settings while the
+         button runs the shape search, so the two could disagree -- the fault
+         every other line on this panel was fixed for today, introduced by me
+         a few hours earlier.
+
+         Measured before choosing the wording. Sweeping the leg cap at your own
+         style and criterion returns the straight build EVERY time (four
+         targets, identical to three decimals): autoBuild already stops at the
+         target, so a lower ceiling alone changes nothing. The gain in the
+         button comes from style x criterion x cap together, and that is 16
+         builds at 780ms -- far too slow for something that redraws while you
+         drag a slider. The full search is 1,489ms.
+
+         So the preview stays one build and stops pretending otherwise. It is
+         worth keeping because it tracks closely and never over-promises: over
+         those four targets the button came back 0.0, 1.1, 2.1 and 2.2 points
+         BETTER, never worse. A preview that is honest and a shade pessimistic
+         is useful; one that quotes a number the button then contradicts is
+         the thing we spent the day removing. */
+      says.innerHTML = `<b>${plural(legs, "leg")} · €${(1 / cut).toFixed(2)} back</b>per €1 on the
+        straight build — Build searches wider and usually betters it`;
     };
     if (now) run(); else abCostTimer = setTimeout(run, 140);
   }

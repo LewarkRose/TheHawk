@@ -1104,6 +1104,20 @@
         </div>`;
       })()}
 
+      ${(() => {
+        /* Now that the target is in Bet365's money, a build can honestly fail
+           to reach it -- and a ticket quietly two points short of what you
+           asked for is the same class of silence this whole panel exists to
+           end. Only for a BUILD: `builtTo` is set by abBuild and lost on any
+           re-price, so an edited slip never claims to have missed a target it
+           was never given. */
+        const want = +t.builtTo || 0;
+        if (!(want >= 1.2) || !(t.b365 > 0) || t.b365 >= want - 0.005) return "";
+        return `<p class="short">It could not reach <b>${odds(want)}</b>${
+          t.builtCap ? ` in ${plural(t.builtCap, "leg")}` : ""} — ${odds(t.b365)} is as long as
+          ${esc(S.book)} prices this match with these settings. Allow more legs, or ask for less.</p>`;
+      })()}
+
       <!-- THE VERDICT IS THE COST. It led with "30% lands vs 33% needed" --
            the deciding number, in a form you have to divide to use -- then
            printed both percentages and left you to work out which one
@@ -1514,11 +1528,28 @@
          have put it first. */
       const abPrice = (t) => (t && (t.b365 || t.price || t.fair)) || 0;
       const abCost = (t) => { const c = abCut(t); return c == null ? Infinity : c; };
+      /* Cheapest first, but only among the ones that did what you asked. Now
+         that the target is in Bet365's money a build can genuinely miss it, and
+         the cheapest ticket on the board is often the shortest -- so ranking on
+         cost alone would lead with an option that never reached your price and
+         call it the best one. Meeting the ask comes first; cost decides between
+         those that did. */
+      const want = +body.target >= 1.2 ? +body.target : 0;
+      const abReaches = (t) => (want && abPrice(t) >= want - 0.005 ? 1 : 0);
       abOpts = ((r && r.options) || []).slice()
-        .sort((a, b) => abCost(a) - abCost(b) || abPrice(b) - abPrice(a));
+        .sort((a, b) => abReaches(b) - abReaches(a) || abCost(a) - abCost(b) || abPrice(b) - abPrice(a));
+      /* What this build was asked for. Only a build can fall short of a target
+         -- a slip you edited by hand was never aiming at one -- so the note
+         below reads this rather than the live setting, and a re-price drops it
+         along with everything else the build knew. */
+      for (const o of abOpts) { o.builtTo = +body.target || 0; o.builtCap = +body.maxLegs || 0; }
       // Nothing at all: fall back to the single build, which gives the honest
       // "couldn't make one at that price" rather than an empty row.
-      if (!abOpts.length) { abShow(window.HAWK.build(body)); abRow(); abReveal(); return; }
+      if (!abOpts.length) {
+        const one = window.HAWK.build(body);
+        if (one) { one.builtTo = +body.target || 0; one.builtCap = +body.maxLegs || 0; }
+        abShow(one); abRow(); abReveal(); return;
+      }
       abAt = 0;
       abShow(abOpts[0], 1);
       abRow();

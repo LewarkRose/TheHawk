@@ -186,6 +186,13 @@ img{display:block;max-width:100%}
   padding-top:9px;border-top:1px solid var(--rule);font:400 11px/1 var(--mono);color:var(--faint)}
 .bdrawer .dbet .f b{color:var(--gold-hi);font-weight:400}
 .bdrawer .dnone{margin:0;padding:26px 4px;font-size:12.5px;line-height:1.8;color:var(--faint)}
+/* the build asked for a price it could not reach -- said once, above the
+   verdict, because every figure under it describes the shorter ticket */
+.built .short{margin:14px 0 0;padding:11px 14px;font-size:12px;line-height:1.65;
+  color:var(--muted);background:rgba(212,169,78,.05);
+  box-shadow:inset 0 0 0 1px rgba(212,169,78,.3)}
+.built .short b{color:var(--gold-hi);font-weight:600}
+
 /* ------------------------------------------------- the fixtures drawer
    The bets drawer's shell holding the day's card, so moving from one match to
    the next is one tap instead of a trip back through Scores. */

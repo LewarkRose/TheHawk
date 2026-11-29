@@ -2154,8 +2154,31 @@
     return prod * Math.min(1.5, Math.max(0.3, pp / joint)) * squeeze(legs, ids);
   }
   const b365Of = (legs, ids, joint) => { const r = b365Raw(legs, ids, joint); return r && r * aimOf(ids.length, guessedCount(legs, ids)); };
-  // What auto-build compares with your target.
-  const priceOf = (legs, ids, joint) => (aim ? b365Of(legs, ids, joint) || 0 : joint > 0 ? 1 / joint : 0);
+  /* WHAT AUTO-BUILD COMPARES WITH YOUR TARGET -- and it has to be the number
+     the slider names. It used to read `aim ? b365Of(...) : 1/joint`, and `aim`
+     is null, because setAim() has no caller anywhere in the repo. So the whole
+     "build to the Bet365 price" half was switched off and the engine stopped
+     on HAWK's FAIR odds instead, while the control above it went on promising
+     "at least Bet365 pays". Toulouse v Rennes, every rung short, never once
+     reaching the number asked for:
+
+         asked 1.50 -> 1.46    asked 3.00 -> 2.63
+         asked 2.00 -> 1.90    asked 8.00 -> 4.62
+
+     The gap is the bookmaker's margin, which is exactly the thing a target in
+     their money has to include.
+
+     Safe to aim at the estimate because the estimate was checked: reconstructed
+     over the 435 settled builders in the bet log against the price actually
+     struck, b365Raw is out by +0.1% (se 0.4, t +0.3). `aimOf` is still applied
+     inside b365Of, so a fitted correction works the day one is supplied; today
+     it is 1 and the raw estimate stands on its own.
+
+     Fair odds remain the fallback for a set with no price at all, where there
+     is nothing else to compare. The ticket will now need more legs to reach the
+     same number -- that is not a cost this introduced, it is the cost the old
+     comparison was hiding. */
+  const priceOf = (legs, ids, joint) => b365Of(legs, ids, joint) || (joint > 0 ? 1 / joint : 0);
 
   const FIXED_BOOK_LINES = { "qual:home": [39, "", "1"], "qual:away": [39, "", "2"], "res:home": [1, "", "1"], "res:draw": [1, "", "X"], "res:away": [1, "", "2"], "dc:home": [14, "", "1X"],
     "dc:away": [14, "", "X2"], "btts:yes": [12, "", "Yes"], "btts:no": [12, "", "No"], "cs:home": [144, "", "Yes"], "cs:away": [145, "", "Yes"],

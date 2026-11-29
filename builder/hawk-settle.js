@@ -25,6 +25,50 @@
   }
 
   const facts = {};   // 365Scores game id -> what happened (finished games only)
+  /* WHICH FEED FIELD EACH PLAYER LEG READS.
+
+     `countOf` turns a missing value into 0, and legResult only ever answered
+     "unknown" when the stat KEY was unrecognised -- never when the VALUE was
+     absent. So for any player who took the field, a stat nobody counted
+     settled as zero, and "1+ tackles" graded as a loss.
+
+     Measured on the live board 2026-11-29. Player props in cup competitions:
+     14,175 legs, said 35.0%, landed 19.5% -- off by 15.5 points. In the
+     leagues, 112,757 legs, said 34.7%, landed 34.6%, off by a tenth. Team
+     markets in the very same cup matches are off by 0.07. It was never about
+     cup football being unpredictable; 365Scores publishes no per-player counts
+     for ties against lower-division clubs, and every prop on them went down as
+     a loss. FA Cup props said 32% and landed 8%.
+
+     Not cosmetic either: abTally and slopeTally in grade.mjs run on every
+     won/lost leg, so those false losses were feeding the learning gate and
+     quietly pushing it to shrink player-prop chances across the model.
+
+     `booked` reads the card events rather than a stat line, so it needs no
+     field and is never withheld. */
+  const STAT_FIELDS = {
+    shots: ["Total Shots"], sot: ["Shots On Target"], score: ["Goals"],
+    assist: ["Assists"], soa: ["Goals", "Assists"], booked: [],
+    fouls: ["Fouls Made"], fouled: ["Was Fouled"], tackles: ["Tackles Won"],
+    offsides: ["Offsides"], saves: ["Goalkeeper Saves"],
+  };
+  /* Counted in THIS match, by anybody? Presence is the test, not a non-zero
+     value: a feed that writes "0" for every player HAS counted it, and those
+     zeros are real results that must still settle. Only a field omitted for
+     everyone who played means nobody was counting, and then the honest answer
+     is that the leg cannot be judged -- which grade.mjs skips and the Vault
+     leaves open, rather than recording a loss that never happened. */
+  function countedIn(f, field) {
+    for (const sd of ["home", "away"]) {
+      for (const p of (f.players && f.players[sd]) || []) {
+        if (!(p.minutes > 0)) continue;
+        const v = p.stats ? p.stats[field] : undefined;
+        if (v != null && v !== "") return true;
+      }
+    }
+    return false;
+  }
+
   const countOf = (v, total = false) => {
     if (v == null || v === "") return 0;
     const m = /^(\d+)\s*\/\s*(\d+)/.exec(String(v));
@@ -226,6 +270,16 @@
                   offsides: countOf(s["Offsides"]), saves: countOf(s["Goalkeeper Saves"]) }[stat]; };
       let v = val(pl);
       if (v === undefined) return "unknown";
+      /* He fell short — but was anybody counting? Only a leg that MISSES needs
+         this: one already past its line is settled by evidence in hand, and a
+         man with two goals scored them whether or not the feed bothered with
+         assists. Generalises the tackles guard twenty lines below, which has
+         asked exactly this question about one stat since it was written. */
+      if (v < need) {
+        const fields = STAT_FIELDS[stat];
+        if (!fields) return "unknown";
+        for (const fld of fields) if (!countedIn(f, fld)) return "unknown";
+      }
       if (opts.subOn && v < need && f.replacedBy) {
         const list = f.players[sd] || [];
         let cur = pl;

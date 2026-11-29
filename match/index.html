@@ -877,6 +877,10 @@
       <div class="pre">${PRESETS.map(([v, lab]) =>
         `<button type="button" data-aim="${v}" aria-pressed="${String(
           v === 0 ? t < 1.2 : Math.abs(t - v) < 0.01)}">${lab}</button>`).join("")}</div>
+      <!-- filled by abAimCost: the cheapest rung on THIS match, and a way to
+           go there. Empty until the match is read, which is why it reserves
+           its own height rather than appearing and shoving the panel down. -->
+      <div class="cheap" id="abCheap"></div>
     </div>`;
 
     // Bet365's settling rules, counted for the "More" line
@@ -978,6 +982,53 @@
          the thing we spent the day removing. */
       says.innerHTML = `<b>${plural(legs, "leg")} · €${(1 / cut).toFixed(2)} back</b>per €1 on the
         straight build — Build searches wider and usually betters it`;
+
+      /* THE CHEAPEST POINT ON THIS MATCH.
+
+         The cost curve is not a slope. Both ends are dear and the middle is
+         cheap, and the shape moves from match to match. Arsenal v Manchester
+         City, 29 Nov 2026: any odds €0.85, 2.00+ €0.93, 3.00+ €0.91,
+         4.00+ €0.85, 5.00+ €0.75. Ask for no particular price and the
+         builder reaches for two legs that say nearly the same thing -- first
+         half Under 2.5 and match Under 3.5 -- which is the pairing Bet365
+         discounts hardest of all, so the short end costs as much as the long
+         one. Auxerre v Marseille the same day paid ABOVE fair at 2.00+ and
+         €0.57 at 5.00+.
+
+         Nobody can hold that in their head per fixture, which is the only
+         reason this is on the page: eight builds at roughly 8ms each on a
+         match whose simulation has already run (113ms for the set, measured).
+         It reads the same estimate every other figure here reads, so it
+         inherits the same caveat and no new one.
+
+         Read on the straight build, like the line above it, because the full
+         search is ~1,500ms a rung and eight of those is twelve seconds. That
+         is safe in the one direction that matters: measured rung by rung on
+         Arsenal v Manchester City, the search came back EQUAL OR BETTER at
+         every single one (1.50 .891/.918, 2.00 .913/.913, 2.50 .794/.882,
+         3.00 .748/.880, 4.00 .810/.852, 5.00 .855/.855). The two curves put
+         their minimum one rung apart, and taking the straight build's answer
+         costs half a point against the search's own best. So this under-
+         promises and never over-promises, which is the only way round it is
+         allowed to be wrong. */
+      const cheap = $("#abCheap");
+      if (!cheap) return;
+      let at = null, bestBack = 0;
+      for (const rung of AB_RUNGS) {
+        let x = null;
+        try { x = window.HAWK.build({ ...abBody(), target: rung }); } catch { continue; }
+        if (!x || !x.legs.length || !(x.b365 > 1) || !(x.p > 0)) continue;
+        if (x.b365 < rung - 0.005) continue;          // it could not get there
+        const bk = x.b365 * x.p;
+        if (bk > bestBack) { bestBack = bk; at = rung; }
+      }
+      const here = +AB.target >= 1.2 ? +AB.target : 0;
+      cheap.innerHTML = !at ? ""
+        : Math.abs(here - at) < 0.051
+          ? `<span class="on">✓ the cheapest price to ask for on this match</span>`
+          : `<button type="button" data-aim="${at}" title="Asking for a longer price than the match
+               can carry is what costs the most — this is the rung that costs least here">Cheaper
+               at <b>${at.toFixed(2)}+</b> · €${bestBack.toFixed(2)} back</button>`;
     };
     if (now) run(); else abCostTimer = setTimeout(run, 140);
   }
@@ -1053,6 +1104,11 @@
   // What a ticket of this shape has actually cost YOU -- the mean cut of the
   // builders you struck, not a forecast. Keyed by leg count, 4 covering 4+.
   const AB_SHAPE_CUT = { 2: 0.080, 3: 0.134, 4: 0.171 };
+  /* Where the cost curve gets read. Round numbers because the answer is a
+     thing you press, and the slider snaps to 0.05 anyway. It stops at 10: past
+     that every match charges a third of the stake and the cheapest rung is
+     never up there. */
+  const AB_RUNGS = [1.5, 2, 2.5, 3, 4, 5, 7, 10];
 
   function abShow(t, nth) {
     if (!t || !t.legs || !t.legs.length) {

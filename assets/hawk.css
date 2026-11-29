@@ -1044,6 +1044,17 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 .aim .pre button:hover{color:var(--text);box-shadow:inset 0 0 0 1px var(--rule-2)}
 .aim .pre button[aria-pressed="true"]{color:var(--gold-hi);box-shadow:inset 0 0 0 1px var(--gold)}
 
+/* the cheapest rung on this match. Reserves its height so arriving a beat
+   after the panel does not shove the settings down under your thumb. */
+.aim .cheap{grid-column:1/-1;margin-top:7px;min-height:16px}
+.aim .cheap button{appearance:none;border:0;background:none;cursor:pointer;padding:0;
+  text-align:left;font:400 11px/1.4 var(--sans);color:var(--muted);
+  border-bottom:1px solid rgba(212,169,78,.4);
+  transition:color .25s var(--film),border-color .25s var(--film)}
+.aim .cheap button:hover{color:var(--gold-hi);border-bottom-color:var(--gold-hi)}
+.aim .cheap button b{font:700 11px/1 var(--mono);color:var(--gold-hi)}
+.aim .cheap .on{font:400 11px/1.4 var(--sans);color:var(--faint)}
+
 /* what it is about to do, in a sentence — the old builder's best idea */
 .plan{margin:24px 0 0;padding:18px 0 0;border-top:1px solid var(--rule);
   font-size:13.5px;line-height:1.8;color:var(--muted);max-width:68ch}

@@ -2830,13 +2830,25 @@
     // 4. Team news: absent players who've been regulars (270+ minutes in the last 5 games).
     // (Regular = 270+ minutes in the TEAM's last 5 games: someone out since May is already in the odds.)
     const rowsOf = (side) => playerRows(an.players[side === "home" ? 0 : 1]);
-    const regularsOut = (side) => {
-      const rows = rowsOf(side), names = rows.map((p) => p.name), games = teamGames(rows);
-      return ((an.missing || {})[side] || []).filter((m) => m.status === "Missing").map((m) => {
-        const hit = names.length ? bestMatch(m.name, names, 0.6) : null, p = hit && rows.find((r) => r.name === hit);
-        return p && minutesIn(p.matches, games) >= 270 ? m.name : null;
-      }).filter(Boolean);
-    };
+    /* WHO IS OUT THAT ACTUALLY PLAYS. This counted minutes in the TEAM's last
+       five games, which is the wrong window for precisely the players it is
+       looking for: a man injured three weeks ago played none of those, so the
+       test built on the weeks he was absent reported that his absence does not
+       matter. Bukayo Saka read ZERO minutes here on 29 Nov 2026 while having
+       played 295 of his own last five appearances -- the radar could only ever
+       see players who got hurt in the last fortnight.
+
+       It now shares one definition with the team-news block
+       (`missingWithMinutes`): his last five APPEARANCES, same 270-minute bar,
+       which is the same 54 minutes a game this always meant.
+
+       Doubtful no longer counts. 365Scores files a doubtful player under
+       status "Missing" and only separates him in the return field, so "missing
+       two regulars" has been including men who may well start. An upset signal
+       built on a maybe is a weaker signal than it claims to be. */
+    const regularsOut = (side) => missingWithMinutes(an)[side]
+      .filter((m) => m.status === "Missing" && !/doubtful/i.test(m.back || "") && m.regular)
+      .map((m) => m.name);
     const favOut = regularsOut(fav), dogOut = regularsOut(dog);
     if (favOut.length) add("up", favOut.length >= 2 ? 1 : 0.5, `${name[fav]} are missing ${favOut.length} regular${favOut.length === 1 ? "" : "s"}: ${favOut.slice(0, 4).join(", ")}.`);
     if (dogOut.length >= 2) add("down", 0.5, `${name[dog]} are missing ${dogOut.length} regulars: ${dogOut.slice(0, 4).join(", ")}.`);

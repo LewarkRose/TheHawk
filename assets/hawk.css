@@ -201,6 +201,60 @@ img{display:block;max-width:100%}
 .mread b{color:var(--gold-hi);font-weight:600}
 .mread i{font-style:normal;color:var(--faint)}
 
+/* WHAT STANDS OUT — the cards above the radar.
+
+   A card is a sheet of its own, cut edge and all, because each one is a
+   separate claim about a separate player; a list of rows would read as one
+   ranked thing, which they are not. Two up on a desk, one up on a phone.
+
+   EVERY NAMED CLASS IS SCOPED UNDER .ins. The stylesheet is one flat
+   namespace and `.il` or `.iv` loose in it would reach into anything that
+   ever reuses those two letters — which is exactly how `.back` on an
+   options chip picked up the hero link's animation.
+
+   The odds obey the house rule for an estimate: `.ins .iv b` is capped two
+   points under the chance beside it, so a number HAWK made up can never look
+   like a number somebody quoted. */
+.ins{position:relative;padding:16px 16px 13px;background:var(--raise);
+  box-shadow:inset 0 0 0 1px var(--rule),0 1px 0 var(--rule),0 18px 36px -28px #000}
+.ins + .ins{margin-top:12px}
+.ins.on{box-shadow:inset 0 0 0 1px var(--rule-gold),0 1px 0 var(--rule),0 18px 36px -28px #000}
+.ins .ihd{display:flex;align-items:center;gap:12px}
+.ins .ihd img{width:42px;height:42px;flex:0 0 42px;object-fit:cover;background:#0c0c12;
+  box-shadow:inset 0 0 0 1px var(--rule-2)}
+.ins .iwho{min-width:0}
+.ins .ik{display:block;font:700 9px/1 var(--mono);letter-spacing:.17em;
+  text-transform:uppercase;color:var(--gold)}
+.ins h4{margin:5px 0 0;font-family:var(--disp);font-weight:700;font-size:18px;
+  letter-spacing:.04em;text-transform:uppercase;color:var(--text);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ins .im{display:block;margin-top:3px;font:400 10px/1.3 var(--mono);
+  letter-spacing:.06em;color:var(--faint)}
+.ins .iw{margin:11px 0 0;font-size:13px;line-height:1.75;color:var(--muted)}
+.ins .iw b{color:var(--gold-hi);font-weight:600}
+
+/* the one row with figures on it, so nothing in it moves on hover */
+.ins .ift{display:flex;align-items:center;gap:10px;margin-top:13px;padding-top:11px;
+  border-top:1px solid var(--rule)}
+.ins .ift .hr{margin-left:0;cursor:pointer}
+.ins .il{min-width:0;flex:1 1 auto;font-size:12px;line-height:1.35;color:var(--text);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ins .iv{flex:0 0 auto;text-align:right}
+.ins .iv i{display:block;font-style:normal;font:400 8.5px/1 var(--mono);
+  letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+.ins .iv b{display:block;margin-top:4px;font:700 13px/1 var(--mono);
+  font-variant-numeric:tabular-nums;color:var(--text)}
+.ins .iv + .iv b{font-size:11px;color:var(--muted)}   /* the estimate, capped under the chance */
+.ins .iadd{flex:0 0 auto;width:26px;height:26px;display:grid;place-items:center;
+  border:0;background:none;color:var(--muted);font:400 16px/1 var(--mono);cursor:pointer;
+  box-shadow:inset 0 0 0 1px var(--rule-2);transition:color .3s var(--film)}
+.ins .iadd:hover{color:var(--gold-hi);box-shadow:inset 0 0 0 1px var(--gold)}
+.ins .iadd.on{color:#231a06;background:var(--gold);box-shadow:none}
+@media (min-width:860px){
+  #insights{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+  .ins + .ins{margin-top:0}
+}
+
 /* ------------------------------------------------------------- team news
    Two columns of absences. The row is a grid rather than a line of text so the
    minutes column lines up down the page -- that column is the reason the block
@@ -998,6 +1052,18 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 .hr.r{color:var(--down)}
 .leg:hover .hr{opacity:1}
 .hr.low{color:var(--faint)}
+
+/* His last ten games, for a player HAWK prices nothing on — the bench, and
+   anyone the feed has no record for. Three ruled columns, same idiom as the
+   ledger: who, how long, what he did. */
+.pcard .prec{margin:10px 0 0;padding:0;list-style:none}
+.pcard .prec li{display:grid;grid-template-columns:minmax(0,1fr) 46px minmax(0,1.4fr);
+  gap:10px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--rule)}
+.pcard .prec .o{font-size:13px;color:var(--text);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.pcard .prec .mn{text-align:right;font:400 11px/1 var(--mono);
+  font-variant-numeric:tabular-nums;color:var(--faint)}
+.pcard .prec .st{font:400 11px/1.4 var(--mono);color:var(--muted)}
 
 /* the card itself — a sheet over the page, because it is a digression from
    the list and has to be dismissible without losing your place in it */

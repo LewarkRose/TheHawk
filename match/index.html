@@ -109,6 +109,30 @@
           and cards leg on this page is priced from.</p>
       </div>
 
+<!-- WHAT STANDS OUT. Bet365 runs an Opta-written card at the top of every
+     market list — "he commits 2.6 fouls a match, most in the side" — and it
+     is the one thing on their page HAWK had no answer to. HAWK holds strictly
+     more than Opta does here: the same per-game record, plus its own chance
+     for the leg that record is about, plus the hit rate under it.
+
+     Above the Upset radar because it is the most actionable block on the
+     page; the radar is still the louder one. Hidden outright when no card
+     clears its bar, which is most of a thin league: a heading over an empty
+     row reads as broken. -->
+<details class="sub fold" id="insWrap" data-fold="insights" data-open-default hidden>
+  <summary><div class="wrap"><div class="lede"><h3><span class="emj">🔍</span>What stands out</h3><span
+    class="n" id="insN"></span><span class="mk-t"></span></div></div></summary>
+
+  <div class="wrap">
+    <div id="insights"></div>
+    <p class="note">Every card is a number off this page, not a sentence HAWK wrote: the run is his
+      own game-by-game record, the lead is that record against the rest of his side. Tap the hit
+      rate for the games behind it. <b>None of it is a value call</b> — Bet365 never publishes
+      prices for player markets, so the odds beside each one are HAWK's own estimate with nothing
+      to check them against.</p>
+  </div>
+</details>
+
 <details class="sub fold" id="upWrap" data-fold="upset" hidden>
   <summary><div class="wrap"><div class="lede"><h3><span class="emj">⚡</span>Upset radar</h3><span class="n" id="upN"></span><span class="mk-t"></span></div></div></summary>
 
@@ -679,9 +703,7 @@
       return `<span class="hr ${tone}">${l.hits}/${l.games}</span>`;
     };
 
-    const el = document.createElement("div");
-    el.className = "pcard";
-    el.innerHTML = `<div class="in" role="dialog" aria-label="${esc(leg.player)}">
+    pcardOpen(leg.player, `
       <div class="hd">
         ${leg.photo ? `<img src="${esc(leg.photo)}" alt="" onerror="this.remove()">` : ""}
         <div><h3>${esc(leg.player)}</h3>
@@ -712,14 +734,105 @@
 
       <p class="note">Bet365 never publishes a price for these, so HAWK's number is an
         estimate rather than a read of the market — which is why his own record is the
-        only hard evidence on the row.</p>
-    </div>`;
+        only hard evidence on the row.</p>`);
+  }
 
+  /* The sheet itself, lifted out of playerCard so the two cards cannot drift
+     apart: one of them is opened from a leg and one from a shirt, and an
+     Escape key that worked in only one of them is the sort of difference
+     nobody notices until it is the one they are in. */
+  function pcardOpen(label, inner) {
+    const el = document.createElement("div");
+    el.className = "pcard";
+    el.innerHTML = `<div class="in" role="dialog" aria-label="${esc(label)}">${inner}</div>`;
     const shut = () => { el.remove(); document.removeEventListener("keydown", onKey); };
     const onKey = (e) => { if (e.key === "Escape") shut(); };
     el.addEventListener("click", (e) => { if (e.target === el || e.target.closest(".x")) shut(); });
     document.addEventListener("keydown", onKey);
     document.body.appendChild(el);
+  }
+
+  /* ------------------------------------------- from a shirt, not from a leg
+
+     Which of his legs to open is a real choice. His likeliest is nearly
+     always a 1+ line at 90-odd per cent, and ten full bars under it tell you
+     nothing; the leg nearest a coin toss is the one whose record has shape.
+     Every other leg he has is listed under it either way.
+
+     And a lot of shirts have no leg at all — the whole bench, because the
+     catalogue only prices a player it expects to start, plus anyone the feed
+     has no record for. Those used to be the dead half of the pitch. They now
+     open his last ten games, which is what you wanted off a shirt anyway. */
+  const samePlayer = (a, b) => {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    const L = window.HAWKLineups;
+    return !!(L && L.samePerson && L.samePerson(a, b));
+  };
+
+  function playerCardAt(side, name) {
+    const m = S.m;
+    if (!m || !name) return;
+    const mine = (m.legs || []).filter((l) =>
+      l && l.kind === "player" && l.side === side && samePlayer(l.player, name));
+    if (!mine.length) { playerRecord(side, name); return; }
+    const bars = mine.filter((l) => l.recent && l.recent.length);
+    const pool = bars.length ? bars : mine;
+    playerCard(pool.slice().sort((a, b) => Math.abs(a.p - 0.5) - Math.abs(b.p - 0.5))[0].id);
+  }
+
+  /* No legs, so no chances and no odds — just what he has actually done.
+     Every figure here is a field on the match he played, so a league whose
+     feed leaves a stat out prints nothing for it rather than a zero. */
+  function playerRecord(side, name) {
+    const m = S.m;
+    const p = ((m.players || {})[side] || []).find((x) => x && samePlayer(x.name, name));
+    if (!p) return;
+    const games = (p.recent || []).slice(0, 10);
+    const keeper = p.pos === "G";
+    const n = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+    const did = (g) => {
+      const bits = [];
+      if (n(g.goals)) bits.push(`${g.goals} goal${g.goals > 1 ? "s" : ""}`);
+      if (n(g.assists)) bits.push(`${g.assists} assist${g.assists > 1 ? "s" : ""}`);
+      if (keeper && n(g.saves) != null) bits.push(plural(g.saves, "save"));
+      else if (n(g.shots) != null) bits.push(plural(g.shots, "shot"));
+      if (n(g.tackles)) bits.push(plural(g.tackles, "tackle"));
+      if (n(g.fouls)) bits.push(plural(g.fouls, "foul"));
+      if (n(g.yellow)) bits.push("booked");
+      if (n(g.red)) bits.push("sent off");
+      return bits.join(" · ") || "nothing recorded";
+    };
+
+    // why HAWK offers nothing on him — the honest answer is usually "bench"
+    const why = p.status === "Substitute"
+      ? `He is named on the bench, and HAWK only prices a player it expects to start — a
+         leg on a substitute is a bet on the manager, not on the player.`
+      : !p.has_data
+      ? `HAWK has no game-by-game record for him. New signing, academy, or a player this
+         league's feed has never filed stats for.`
+      : `HAWK makes him under even money to start, so none of his markets are priced.`;
+
+    pcardOpen(p.name, `
+      <div class="hd">
+        ${p.photo ? `<img src="${esc(p.photo)}" alt="" onerror="this.remove()">` : ""}
+        <div><h3>${esc(p.name)}</h3>
+          <div class="sub">${p.num ? `#${esc(String(p.num))} · ` : ""}${esc(p.pos || "")}${
+            p.pos ? " · " : ""}${esc(side === "home" ? m.home : m.away)}${
+            p.status === "Substitute" ? " · on the bench" : ""}</div></div>
+        <button class="x" type="button" aria-label="Close">✕</button>
+      </div>
+
+      ${games.length ? `<div class="k">His last ${plural(games.length, "game")}</div>
+        <ul class="prec">${games.map((g) => `<li>
+          <span class="o">${g.home ? "v" : "at"} ${esc(g.opp || "?")}</span>
+          <span class="mn">${n(g.minutes) == null ? "" : `${g.minutes}′`}</span>
+          <span class="st">${esc(did(g))}</span></li>`).join("")}</ul>`
+        : `<p class="none">HAWK has no game-by-game record for him at all.</p>`}
+
+      <div class="k">No markets on him</div>
+      <p class="note">${why}</p>`);
   }
 
   /* ------------------------------------------------------------- loading */
@@ -746,6 +859,7 @@
     moment(m);
     abControls();
     numbers(m);
+    insights(m);
     upset(m);
     scoreGrid(m);
     teamNews(m);
@@ -931,6 +1045,176 @@
     $("#luN").textContent = confirmed ? "confirmed"
       : (lu.home.guess || lu.away.guess) ? "HAWK's guess" : "predicted";
     $("#luWrap").hidden = false;
+  }
+
+  /* ================================================== WHAT STANDS OUT
+
+     Three things worth saying about a player, each one a template over a
+     figure that is already on this page, in the same way abReason builds a
+     leg's reasoning. Nothing here is written; every clause is checkable
+     against the record it came from, and a card cannot drift from the model.
+
+       1. HE LEADS HIS SIDE. The per-game average off his own last starts,
+          ranked against every other starter with a record in the same stat.
+          This is the Opta card, and HAWK can write it because every player
+          leg already carries `recent` — the raw stat, game by game.
+       2. THE RUN HE IS ON. Hit in each of his last five, or four of five on
+          a line of 2+. Capped at 88% because "1+ shots in each of his last
+          five" is not an insight, it is a striker.
+       3. THE ONE THAT ARGUES WITH THE RECORD. He has done it in 8 of 10 and
+          HAWK still prices it under evens. That card exists nowhere else: a
+          stats feed can only tell you what he did, and the whole point of
+          the model is that this is a different match.
+
+     What is deliberately NOT here is a value card. HAWK beats the closing
+     line by 0.0002 a leg over 42,306 of them, and player markets have no
+     published price to beat in the first place — so a card reading "worth
+     1.64" would be the one claim on the page with nothing behind it.
+
+     And the fouls evidence stays on a fouls leg. Bet365's own card pairs
+     "2.6 fouls a match" with TO BE BOOKED, which is an inference, not a
+     record; HAWK's simulation makes that leap with a referee in it, and a
+     card is not the place to make it silently. */
+  const INS_FAM = /^p:(?:home|away):\d+:([a-z]+?)\d*$/;
+  const insFam = (l) => { const x = INS_FAM.exec(String((l && l.id) || "")); return x ? x[1] : null; };
+  const insMean = (r) => r.reduce((a, b) => a + b, 0) / r.length;
+  const insN1 = (x) => (Math.round(x * 10) / 10).toFixed(1);
+  const insLabel = (l) => (l.label.startsWith(l.player + ": ") ? l.label.slice(l.player.length + 2) : l.label);
+  const insUnit = (l) => (l.basis === "starts" ? "starts" : "games");
+
+  /* Only the stats where leading the side is a fact about the player rather
+     than about his position. A keeper leads his side in saves by definition,
+     and a holding midfielder in tackles nearly so — the 1.25x margin over the
+     next man is what keeps the second kind off the page. */
+  const INS_LEAD = {
+    shots:   { floor: 1.8, says: (n) => `has <b>${n} shots a game</b>` },
+    sot:     { floor: 0.8, says: (n) => `hits the target <b>${n} times a game</b>` },
+    fouls:   { floor: 1.5, says: (n) => `commits <b>${n} fouls a game</b>` },
+    fouled:  { floor: 1.5, says: (n) => `is fouled <b>${n} times a game</b>` },
+    tackles: { floor: 1.8, says: (n) => `makes <b>${n} tackles a game</b>` },
+  };
+
+  // the leg nearest a coin toss, because the evidence has to be about a leg
+  // worth taking — a 94% line is true of him and useless to you
+  const insPick = (legs) => {
+    const ok = legs.filter((l) => l.p >= 0.28 && l.p <= 0.82);
+    return (ok.length ? ok : legs).slice()
+      .sort((a, b) => Math.abs(a.p - 0.55) - Math.abs(b.p - 0.55))[0] || null;
+  };
+
+  function insCards(m) {
+    const legs = (m.legs || []).filter((l) =>
+      l && l.kind === "player" && l.p > 0 && l.recent && l.recent.length && l.games >= 5);
+    const cards = [];
+
+    /* 1. he leads his side */
+    for (const side of ["home", "away"]) {
+      const team = side === "home" ? m.home : m.away;
+      const fams = {};
+      for (const l of legs) {
+        const f = l.side === side ? insFam(l) : null;
+        if (!f || !INS_LEAD[f]) continue;
+        const who = ((fams[f] ||= {})[l.player] ||= {
+          player: l.player, avg: insMean(l.recent), games: l.games, basis: l.basis, legs: [] });
+        who.legs.push(l);
+      }
+      for (const [f, by] of Object.entries(fams)) {
+        const rows = Object.values(by).sort((a, b) => b.avg - a.avg);
+        if (rows.length < 5) continue;          // "most in the side" needs a side to be most of
+        const [one, two] = rows, cfg = INS_LEAD[f];
+        if (!(one.avg >= cfg.floor) || !(two.avg > 0) || !(one.avg >= two.avg * 1.25)) continue;
+        const leg = insPick(one.legs);
+        if (!leg) continue;
+        cards.push({ kind: "lead", leg,
+          score: 0.70 + Math.min(0.29, (one.avg / two.avg - 1.25) * 0.6),
+          text: `${esc(one.player)} ${cfg.says(insN1(one.avg))} over his last ${plural(one.games,
+            one.basis === "starts" ? "start" : "game")} — the most in the ${esc(team)} side, and
+            clear of ${esc(two.player)} on ${insN1(two.avg)}.` });
+      }
+    }
+
+    /* 2. the run he is on */
+    for (const l of legs) {
+      if (l.low_data) continue;
+      const r5 = l.recent.slice(0, 5), h5 = r5.filter((v) => v >= l.threshold).length;
+      if (h5 < 5 && !(h5 === 4 && l.threshold >= 2)) continue;
+      if (!(l.p >= 0.3 && l.p <= 0.88)) continue;
+      /* Caught on the first real fixture it ran against: "1+ shots in every
+         one of his last five" at 68%. True, and not news — a 1+ line that
+         lands two games in three is a description of a footballer. A run has
+         to be on a line somebody would actually take (2+) or on one that is
+         genuinely in doubt. */
+      if (l.threshold < 2 && l.p > 0.6) continue;
+      cards.push({ kind: "run", leg: l,
+        score: 0.40 + (h5 === 5 ? 0.18 : 0.06) + (Math.min(l.threshold, 3) / 3) * 0.12 + (1 - l.p) * 0.12,
+        text: `${esc(l.player)} has landed <b>${esc(insLabel(l))}</b> in ${
+          h5 === 5 ? "every one of" : `${h5} of`} his last five ${insUnit(l)} — ${
+          r5.slice().reverse().join(", ")}, oldest first.` });
+    }
+
+    /* 3. the one that argues with the record */
+    for (const l of legs) {
+      if (l.low_data || l.games < 8) continue;
+      const rate = l.hits / l.games;
+      if (!(rate >= 0.75 && l.p <= 0.55)) continue;
+      cards.push({ kind: "against", leg: l,
+        score: 0.34 + Math.min(0.2, (rate - l.p) * 0.5),
+        text: `${esc(l.player)} has landed <b>${esc(insLabel(l))}</b> in ${l.hits} of his last ${
+          l.games} ${insUnit(l)} — and HAWK still makes it ${pct(l.p, 0)}. The record is those ${
+          l.games} matches; the chance is this one, against this opponent, for the minutes it
+          expects him to play.` });
+    }
+
+    /* One card per player, a cap per kind so five "on a run" cards cannot
+       crowd out the only thing on the page that disagrees with a record, and
+       a cap per market.
+
+       That last one came out of the first fixture too: Arsenal v City filled
+       three of five cards with Fouls Won, because one stat having a clear
+       leader on both sides and a runner-up on a streak is not five findings,
+       it is one. Five cards is a small space and a market that has already
+       said its piece has to give the next one up. */
+    const caps = { lead: 3, run: 3, against: 1 }, used = {}, mkt = {};
+    const seen = new Set(), out = [];
+    for (const c of cards.sort((a, b) => b.score - a.score)) {
+      if (out.length >= 5) break;
+      const k = c.kind, m2 = c.leg.market || "?";
+      used[k] = used[k] || 0; mkt[m2] = mkt[m2] || 0;
+      if (used[k] >= caps[k] || mkt[m2] >= 2 || seen.has(c.leg.player)) continue;
+      used[k]++; mkt[m2]++; seen.add(c.leg.player); out.push(c);
+    }
+    return out;
+  }
+
+  const INS_WORD = { lead: "Leads the side", run: "On a run", against: "Against the record" };
+  function insights(m) {
+    const box = $("#insights"), wrap = $("#insWrap");
+    if (!box || !wrap) return;
+    const cards = insCards(m);
+    if (!cards.length) { wrap.hidden = true; return; }
+    $("#insN").textContent = `${plural(cards.length, "thing")} HAWK noticed`;
+    box.innerHTML = cards.map(({ kind, leg, text }) => {
+      const on = S.slip.includes(leg.id), rate = leg.games ? leg.hits / leg.games : 0;
+      const tone = rate >= 0.7 ? "g" : rate >= 0.4 ? "a" : "r";
+      return `<article class="ins${on ? " on" : ""}" data-leg="${esc(leg.id)}">
+        <div class="ihd">${leg.photo
+          ? `<img src="${esc(leg.photo)}" alt="" loading="lazy" onerror="this.remove()">` : ""}
+          <div class="iwho"><span class="ik">${INS_WORD[kind]}</span>
+            <h4>${esc(leg.player)}</h4>
+            <span class="im">${esc(leg.market || "")}</span></div></div>
+        <p class="iw">${text}</p>
+        <div class="ift">
+          <span class="hr ${tone}" data-hist="${esc(leg.id)}" role="button" tabindex="0"
+            title="Hit in ${leg.hits} of his last ${leg.games} ${insUnit(leg)}. Opens the games behind it."
+            >${leg.hits}/${leg.games}</span>
+          <span class="il">${esc(insLabel(leg))}</span>
+          <span class="iv"><i>HAWK</i><b>${pct(leg.p, leg.p < 0.1 ? 1 : 0)}</b></span>
+          <span class="iv"><i>fair</i><b>${odds(leg.fair)}</b></span>
+          <button type="button" class="iadd" data-leg="${esc(leg.id)}"
+            aria-label="Put this leg on the slip">${on ? "\u2713" : "+"}</button></div>
+      </article>`;
+    }).join("");
+    wrap.hidden = false;
   }
 
   /* ------------------------------------------------------- the meta strip
@@ -2335,16 +2619,42 @@
     const hist = e.target.closest("[data-hist]");
     if (hist) { e.preventDefault(); e.stopPropagation(); playerCard(hist.dataset.hist); return; }
 
-    const leg = e.target.closest(".leg[data-leg]");
+    /* A leg now appears in TWO places — its row in Selections and, for the
+       handful HAWK picked out, a card in What stands out. Toggling it in one
+       and leaving the other reading "+" is the kind of small lie that makes
+       a page feel broken, so the toggle updates every element carrying that
+       id rather than the one that was clicked.
+
+       Quoted attribute selector on purpose: a leg id is `p:home:3:shots2`
+       and those colons would each need escaping unquoted. */
+    const leg = e.target.closest(".leg[data-leg], .iadd[data-leg]");
     if (leg) {
-      const id = leg.dataset.leg, i = S.slip.indexOf(id);
-      if (i >= 0) S.slip.splice(i, 1); else S.slip.push(id);
-      leg.classList.toggle("on", i < 0);
-      $(".add", leg).textContent = i < 0 ? "✓" : "+";
+      const id = leg.dataset.leg, i = S.slip.indexOf(id), on = i < 0;
+      if (on) S.slip.push(id); else S.slip.splice(i, 1);
+      for (const el of document.querySelectorAll(`[data-leg="${id}"]`)) {
+        el.classList.toggle("on", on);
+        const a = el.classList.contains("iadd") ? el : $(".add", el);
+        if (a) a.textContent = on ? "✓" : "+";
+      }
       slip();
       abFollowSlip();
       return;
     }
+
+    /* A SHIRT ON THE PITCH OPENS HIS CARD.
+
+       The markers have carried `data-lp` and `data-name` since the pitch was
+       drawn and nothing has ever listened for them: every click on a player,
+       on the pitch and on the bench, did nothing at all. The card it opens
+       already existed — it is what the hit chips in Selections open — so
+       this is a route to it, not a new screen.
+
+       Below the leg handler and above everything else, and safe beside the
+       pitch's own drag: hawk-lineups swallows a click that ended a spin in
+       the capture phase, so a release over a shirt after turning the pitch
+       never reaches here. */
+    const lp = e.target.closest("[data-lp][data-name]");
+    if (lp) { playerCardAt(lp.dataset.lp, lp.dataset.name); return; }
 
     /* Both pins, in one place and ABOVE the row handlers below. The pin on a
        slip row sits inside the row, and the row's own × is read further down,

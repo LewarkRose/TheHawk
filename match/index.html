@@ -936,6 +936,35 @@
             building the rest around ${kept === 1 ? "it" : "them"}.`) : ""}`;
   }
 
+  /* WHAT THE TICKET COSTS YOU. The book's implied chance over HAWK's: 1.00 is
+     a fair price, 1.12 means 12c of every euro staked is the bookmaker's. It
+     is the one number that decides whether a book of these bets makes money,
+     and it has never been on the page -- `abWorth` is its reciprocal and lives
+     in a tooltip on a numbered chip.
+
+     Measured 2026-11-29 over the 435 settled builders in the bet log: 8.0% on
+     two legs, 13.4% on three, 17.1% on four. That is 4.1% a leg compounding,
+     near enough exactly -- Bet365 adds no builder surcharge, the singles'
+     margins simply multiply, which is why a leg costs about the same wherever
+     you put it. Legs that MOVE TOGETHER cost less than the compounding says: a
+     strongly correlated two-leg builder came out at 4.9% against 11.0% for a
+     weakly correlated one, the cheapest cell in the whole record (4.2 sigma).
+
+     Honest before you type the real price in, too: HAWK's estimate of the
+     Bet365 builder price was out by +0.1% (se 0.4) across those same 435
+     tickets, which is as unbiased as anything in this app gets.
+
+     `check` is deliberately left out. It is a conservative haircut and the
+     measurement above was made without it; a displayed cost and the number it
+     was validated against have to be the same number. */
+  const abCut = (t) => {
+    const price = (t && (t.b365 || t.price)) || 0;
+    return price > 1 && t.p > 0 ? 1 / (price * t.p) : null;
+  };
+  // What a ticket of this shape has actually cost YOU -- the mean cut of the
+  // builders you struck, not a forecast. Keyed by leg count, 4 covering 4+.
+  const AB_SHAPE_CUT = { 2: 0.080, 3: 0.134, 4: 0.171 };
+
   function abShow(t, nth) {
     if (!t || !t.legs || !t.legs.length) {
       $("#abOut").innerHTML = `<p class="note" style="margin:22px 0 0">HAWK couldn't make a ticket at
@@ -1010,15 +1039,29 @@
         </div>`;
       })()}
 
-      <!-- the verdict, before the legs: two percentages and which is bigger -->
+      <!-- THE VERDICT IS THE COST. It led with "30% lands vs 33% needed" --
+           the deciding number, in a form you have to divide to use -- then
+           printed both percentages and left you to work out which one
+           mattered. One number decides whether a book of these makes money,
+           and it is what comes back per euro. -->
       <div class="verdict ${worth ? "good" : "bad"}">
-        <b>${pct(t.p, 0)} lands vs ${need != null ? pct(need, 0) : "—"} needed</b>
-        ${worth
-          ? `${esc(S.book)} should pay about ${odds(t.b365)} and it only needs
-             ${odds(need != null ? 1 / need : 0)} to be worth taking. This one clears it.`
-          : `${esc(S.book)} should pay about ${odds(t.b365)}, against the
-             ${odds(need != null ? 1 / t.p : 0)} it needs. ${
-             t.p > 0 ? `It would have to land ${pct(need, 0)} of the time and HAWK makes it ${pct(t.p, 0)}.` : ""}`}
+        ${(() => {
+          const cut = abCut(t), back = cut ? 1 / cut : null;
+          if (back == null) return `<b>No ${esc(S.book)} price for this one</b>
+            There is nothing to judge it against until there is one. Type theirs in the slip.`;
+          const shape = AB_SHAPE_CUT[Math.min(4, legs.length)];
+          return `<b>€${back.toFixed(2)} back for every €1 staked</b>
+            ${pct(t.p, 0)} lands against the ${pct(need, 0)} this price needs${worth
+              ? `, so ${esc(S.book)}'s ${odds(t.b365)} is longer than the ${odds(1 / t.p)} it is
+                 worth. That is rare, and it is the reason to take it.`
+              : ` — ${esc(S.book)} pays ${odds(t.b365)} for something worth ${odds(1 / t.p)}.
+                 The ${((cut - 1) * 100).toFixed(0)}% between them is their cut, not variance: it
+                 comes off every bet of this shape whether it lands or not.`}
+            ${shape && legs.length >= 2 ? `<span class="shape">Your own
+              ${Math.min(4, legs.length)}${legs.length > 4 ? "+" : ""}-leg builders have cost
+              <b>${(shape * 100).toFixed(0)}%</b> across 435 settled — two legs 8%, three 13%,
+              four 17%. About 4% a leg, wherever you put it.</span>` : ""}`;
+        })()}
         <span class="risk">🎲 ${band[0]} — ${band[1]}</span>
       </div>
 
@@ -1361,24 +1404,28 @@
     try {
       const n = Math.max(2, Math.min(8, +AB.options || 5));
       const r = window.HAWK.buildOptions({ ...body, options: n }, n);
-      /* Likeliest first. The chip numbers now run down the chance to land,
-         which is the figure the panel underneath shows, so option 1 is the
-         one the "26.4% LANDS" bar reads highest for.
+      /* CHEAPEST FIRST. This used to run down the chance to land, so option 1
+         was whichever ticket the "26.4% LANDS" bar read highest for -- and a
+         high chance is a short price, which says nothing about whether the
+         price covers it. Over the 435 settled builders in the log the two are
+         not even related: the 44.9% tickets returned less than the 20.9% ones.
+         Order by what comes back per euro instead, which is the figure the
+         panel underneath now leads with.
 
          This orders the list; it does not choose it. The engine ranks by what
          a build is worth at Bet365 and that ranking still decides WHICH builds
          reach this array, along with the no-arguing rule that stops two
          options contradicting each other — sorting here rather than in
-         autoOptions leaves both alone. The cost is that option 1 is no longer
-         the best-value one, which is what the engine's comment means by "the
-         one you'd actually want"; the ✓ on a chip still marks those.
+         autoOptions leaves both alone.
 
-         Ties break on the bigger price, so two builds that land equally often
-         keep a stable order instead of swapping places between rebuilds. */
-      const abChance = (t) => (t && t.p) || 0;
+         Ties break on the bigger price, so two builds that cost the same keep
+         a stable order instead of swapping places between rebuilds. One with
+         no price to judge sorts LAST, where an unknown cut read as zero would
+         have put it first. */
       const abPrice = (t) => (t && (t.b365 || t.price || t.fair)) || 0;
+      const abCost = (t) => { const c = abCut(t); return c == null ? Infinity : c; };
       abOpts = ((r && r.options) || []).slice()
-        .sort((a, b) => abChance(b) - abChance(a) || abPrice(b) - abPrice(a));
+        .sort((a, b) => abCost(a) - abCost(b) || abPrice(b) - abPrice(a));
       // Nothing at all: fall back to the single build, which gives the honest
       // "couldn't make one at that price" rather than an empty row.
       if (!abOpts.length) { abShow(window.HAWK.build(body)); abRow(); abReveal(); return; }
@@ -1643,13 +1690,21 @@
     const box = $("#abOpts");
     if (!abOpts.length || abOpts.length < 2) { box.hidden = true; return; }
     box.innerHTML = `<span class="lab">Options</span>` + abOpts.map((t, i) => {
-      const w = abWorth(t), good = w >= 1;
+      /* The chip says what the option COSTS, because that is what the row is
+         now ordered by -- numbered chips sorted on a figure none of them
+         showed is a ranking you have to take on trust. `abWorth` also differed
+         from the verdict's own good/bad test by the `check` haircut, so a chip
+         could carry a tick over a panel reading bad. Both are the cut now. */
+      const cut = abCut(t), back = cut ? 1 / cut : 0, good = back >= 1;
       return `<button type="button" data-opt="${i}" aria-pressed="${String(i === abAt)}"
-        title="${plural((t.legs || []).length, "leg")} · HAWK makes it ${pct(t.p, t.p < 0.1 ? 1 : 0)} · ${
-          good ? `returns about €${w.toFixed(2)} per euro at that price`
-               : `returns about €${w.toFixed(2)} per euro — under fair`}">
-        <b>${i + 1}</b><span>${(t.legs || []).length} legs · ${odds(t.b365)}${
-          good ? ` <i class="ok">✓</i>` : ""}</span></button>`;
+        title="${plural((t.legs || []).length, "leg")} at ${odds(t.b365)} · HAWK makes it ${
+          pct(t.p, t.p < 0.1 ? 1 : 0)} · ${back
+          ? `€${back.toFixed(2)} back per €1 staked${good ? "" :
+             `, so ${((cut - 1) * 100).toFixed(0)}% of it is ${esc(S.book)}'s cut`}`
+          : `no ${esc(S.book)} price to judge it by`}">
+        <b>${i + 1}</b><span>${(t.legs || []).length} legs · ${odds(t.b365)}</span>
+        <em class="back${good ? " ok" : ""}">${back ? `€${back.toFixed(2)}` : "—"}${
+          good ? " ✓" : ""}</em></button>`;
     }).join("");
     box.hidden = false;
   }

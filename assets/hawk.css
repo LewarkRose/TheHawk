@@ -1049,6 +1049,13 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 .opts button[aria-pressed="true"]{color:var(--gold-hi);box-shadow:inset 0 0 0 1px var(--gold)}
 .opts button[aria-pressed="true"] span{color:var(--muted)}
 .opts button .ok{color:var(--up)}
+/* the chips are ORDERED by this, so it has to be legible on them */
+.opts button .back{display:block;margin-top:4px;font-style:normal;
+  font:700 11px/1 var(--mono);letter-spacing:.02em;color:var(--muted);
+  font-variant-numeric:tabular-nums}
+.opts button .back.ok{color:var(--up)}
+.opts button[aria-pressed="true"] .back{color:var(--gold-hi)}
+.opts button[aria-pressed="true"] .back.ok{color:var(--up)}
 
 /* ------------------------------------------------------------ auto-build --
    The settings HAWK builds from. Quiet controls: a page that already asks you
@@ -1115,12 +1122,19 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 .built .verdict{margin-top:20px;padding:15px 17px;
   box-shadow:inset 0 0 0 1px rgba(255,107,127,.35);background:rgba(255,107,127,.05)}
 .built .verdict.good{box-shadow:inset 0 0 0 1px rgba(79,212,134,.35);background:rgba(79,212,134,.05)}
-.built .verdict b{display:block;margin-bottom:7px;font-family:var(--disp);font-weight:700;
+/* the headline only -- the body now carries its own <b> for a figure inside a
+   sentence, and a nested one must not become a second headline */
+.built .verdict>b{display:block;margin-bottom:7px;font-family:var(--disp);font-weight:700;
   font-size:clamp(17px,2vw,21px);line-height:1.15;color:var(--down)}
-.built .verdict.good b{color:var(--up)}
+.built .verdict.good>b{color:var(--up)}
 .built .verdict{font-size:12.5px;line-height:1.7;color:var(--muted)}
 .built .verdict .risk{display:block;margin-top:11px;padding-top:10px;
   border-top:1px solid var(--rule);font-size:12px;color:var(--text)}
+/* what this SHAPE of ticket has cost before -- quieter than the verdict above
+   it, because it is your own record talking and not this ticket */
+.built .verdict .shape{display:block;margin-top:9px;font-size:11.5px;line-height:1.65;
+  color:var(--faint)}
+.built .verdict .shape b{font-weight:700;color:var(--muted)}
 
 .built ol.whys{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:10px}
 .built li.why{display:block;padding:14px 15px;border-bottom:0;

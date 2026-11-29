@@ -2043,7 +2043,29 @@
   function learnKey(id, market) {
     if (String(id).startsWith("p:")) return market;
     const m = /^(?:corners|cards|sot|offs|tcorners:\w+|tcards:\w+):([ou])/.exec(id || "");
-    return m ? `${market} · ${m[1] === "o" ? "Over" : "Under"}` : null;
+    if (m) return `${market} · ${m[1] === "o" ? "Over" : "Under"}`;
+    /* THE RESULT MARKETS, PER SIDE -- and until now, per nothing. This returned
+       null for every one of them, so the learning gate has never been able to
+       look at a result leg at all. Worse, it could not have helped if it had:
+       home, draw and away sum to one on every match, so the market's said and
+       landed totals are equal BY CONSTRUCTION and any error inside it nets to
+       zero. `byKey["Full Time Result"]` reads 1383.3 said against 1384 won on
+       4,128 legs and looks flawless.
+
+       It is not. Split by side over 2,028 graded results: home said 880.4 and
+       hit 921, draw said 489.4 and hit 442, away said 658.3 and hit 665. The
+       draw is over-priced by 2.34 points and the home win under-priced by
+       about two, and the A/B in `demargin` has already shown this is not the
+       margin-stripping method -- Shin and power are both worse in every band.
+
+       So this does not correct anything. It gives the gate a key per side, so
+       the walk-forward can watch each one and apply a shift only once it has
+       proved it helps, which is the whole point of having a gate rather than a
+       constant. Nothing changes today: a key with no shift and no trust entry
+       behaves exactly as it did. The board's byKey will carry the new names
+       from the next grade, and the old "Full Time Result" row stops growing. */
+    const r = /^(res|dc|h1res|h2res):(home|draw|away)$/.exec(id || "");
+    return r ? `${market} · ${r[2][0].toUpperCase()}${r[2].slice(1)}` : null;
   }
   const adjOf = (legs, ids) => ids.reduce((s, id) => s * ((legs[id] && legs[id].adj) || 1), 1);
 
@@ -2454,8 +2476,16 @@
   // genuinely contradictory and leaves ordinary mild negative correlation --
   // a favourite plus overs, say -- completely alone.
   const COHERENCE_DROP = 0.05;
-  function autoBuild(legs, target, style = "Balanced", maxLegs = 10, locked = [], banned = new Set(), favourite = true, focus = "Mix", extras = false, picks = "likely", known = new Set()) {
-    const [lo, hi] = STYLES[style] || STYLES.Balanced;
+  function autoBuild(legs, target, style = "Balanced", maxLegs = 10, locked = [], banned = new Set(), favourite = true, focus = "Mix", extras = false, picks = "likely", known = new Set(), minLeg = 0) {
+    /* `minLeg` RAISES the style's floor and never lowers it. The three styles
+       offer 72, 55 and 35 per cent, so "every leg at least 60" was a sentence
+       the panel could not say -- ask for it and you got Balanced's 55 while
+       believing you had set 60. The ceiling stays the style's: a floor is a
+       statement about the worst leg you will accept, not about the shape.
+       Clamped under the ceiling so a floor above it cannot empty the search in
+       silence. */
+    const [lo0, hi] = STYLES[style] || STYLES.Balanced;
+    const lo = Math.min(Math.max(lo0, +minLeg || 0), hi - 0.01);
     let [minPlayers, maxMatch] = FOCUS[focus] || FOCUS.Mix;
     // Players asks for four player legs. A four-leg build that opens with a result
     // leg can never hold four, so the search found nothing, the fallback below
@@ -2496,8 +2526,11 @@
     if (favourite && !noResult && !chosen.some((i) => legs[i].group === "result")) {
       const [fav, dog] = ["home", "away"].sort((a, b) => ((legs[`res:${b}`] || {}).p || 0) - ((legs[`res:${a}`] || {}).p || 0));
       const pick = (id, floor) => (legs[id] && !banned.has(id) && legs[id].p >= floor ? id : null);
-      let seed = pick(`res:${fav}`, 0.5) || pick(`dc:${fav}`, 0.6);
-      const alt = pick(`dc:${dog}`, DOG_DC_P);
+      /* The seed is unshifted straight on to the ticket and never meets the
+         band test below, so a floor has to reach it here or the first leg --
+         the one you read first -- is the one allowed to break the promise. */
+      let seed = pick(`res:${fav}`, Math.max(0.5, lo)) || pick(`dc:${fav}`, Math.max(0.6, lo));
+      const alt = pick(`dc:${dog}`, Math.max(DOG_DC_P, lo));
       // What the swap actually displaced. This used to report `res:fav`, which
       // is only the seed when the favourite is better than even money to WIN.
       // San Jose v Houston, 25 Nov: San Jose's win leg read 49%, missed the 0.5
@@ -2631,6 +2664,36 @@
       // so it changes nothing — would otherwise be picked again, pruned again,
       // for ever (the page would hang). Leave it out of this build for good.
       if (!chosen.includes(best)) banned = new Set([...banned, best]);
+    }
+    /* THE FLOOR IS A PROMISE ABOUT THE TICKET YOU GET, not about the instant
+       a leg was picked, and those are not the same number. A candidate is
+       tested against the legs chosen so far; what the card finally prints is
+       its chance against the legs that SURVIVED, and pruneImplied removes
+       some after the fact. Measured before this existed: a 65% floor returned
+       a ticket whose middle leg read 48.2%.
+
+       So read the finished set and drop whatever is under the floor, worst
+       first. Each drop re-conditions everything after it, so it has to be
+       re-read rather than filtered in one pass; three is more than enough and
+       bounds the work. Locked legs are never dropped -- you asked for those by
+       name, and a floor is a rule for what HAWK chooses, not a veto over what
+       you chose. Only runs when a floor was actually set, so every build that
+       does not use one is untouched. */
+    if (lo > lo0) for (let pass = 0; pass < 3 && chosen.length > 1; pass++) {
+      const mm = new Uint8Array(n).fill(1), cond = [];
+      let ad = 1;
+      for (const id of chosen) {
+        const before = mean(mm) * ad, a = legs[id].arr;
+        for (let s = 0; s < n; s++) mm[s] &= a[s];
+        ad *= legs[id].adj || 1;
+        cond.push(before ? Math.min(1, (mean(mm) * ad) / before) : 0);
+      }
+      let worst = -1;
+      for (let i = 0; i < chosen.length; i++)
+        if (cond[i] < lo && !keep.has(chosen[i]) && (worst < 0 || cond[i] < cond[worst])) worst = i;
+      if (worst < 0) break;
+      delete whyById[chosen[worst]];
+      chosen.splice(worst, 1);
     }
     return evaluate(legs, chosen, whyById);
   }
@@ -2927,7 +2990,8 @@
     const e = entryFor(body.id);
     body = withPriced(e, body);
     return autoBuild(e.legs, +body.target || 3, body.style, +body.maxLegs || 10, body.locked || [], new Set(body.banned || []),
-                     body.favourite !== false, body.focus || "Mix", !!body.extras, body.picks === "value" ? "value" : "likely", new Set(body.known || []));
+                     body.favourite !== false, body.focus || "Mix", !!body.extras, body.picks === "value" ? "value" : "likely", new Set(body.known || []),
+                     +body.minLeg || 0);
   }
   /* `why` is autoBuild's -- a re-price has chosen nothing and invents none.
      The caller sends back the reasons from the ticket it is re-pricing, and
@@ -2983,7 +3047,7 @@
     const cap = Math.max(2, +params.maxLegs || 10);
     const caps = [...new Set([2, 3, 4].filter((n) => n < cap))];
     const run = (style, picks, banned, legCap = cap) => {
-      const t = autoBuild(e.legs, target, style, legCap, locked, banned, params.favourite !== false, params.focus || "Mix", !!params.extras, picks, known);
+      const t = autoBuild(e.legs, target, style, legCap, locked, banned, params.favourite !== false, params.focus || "Mix", !!params.extras, picks, known, +params.minLeg || 0);
       if (t.legs.length && !found.has(key(t))) found.set(key(t), t);
       return t;
     };

@@ -823,7 +823,8 @@
      old builder's, under the same names, and are remembered. */
   const AB_KEY = "hawk.autobuild";
   const AB_DEF = { target: 4, style: "Balanced", maxLegs: 5, focus: "Mix",
-                   picks: "likely", favourite: true, extras: false, priced: true, options: 5 };
+                   // 0 = whatever the style says; anything else raises its floor
+                   picks: "likely", favourite: true, extras: false, priced: true, options: 5, minLeg: 0 };
   let AB = { ...AB_DEF };
   try { AB = { ...AB_DEF, ...JSON.parse(localStorage.getItem(AB_KEY) || "{}") }; } catch { /* defaults */ }
   const abSave = () => { try { localStorage.setItem(AB_KEY, JSON.stringify(AB)); } catch { /* private */ } };
@@ -841,7 +842,7 @@
 
   function abControls() {
     const LABEL = { maxLegs: "Most legs", options: "Options", style: "Legs like",
-                    focus: "Made of", picks: "Picks" };
+                    focus: "Made of", picks: "Picks", minLeg: "Every leg at least" };
     /* A ROW OF CHIPS, not a dropdown. Every choice is on the page: you can see
        that "Made of" has four settings without opening anything, and the chip
        is the same component as the price rungs above it — one gesture for the
@@ -890,6 +891,10 @@
       ${chips("focus", [["Mix", "Mix"], ["Players", "Players"], ["Match", "Match"],
                         ["Stats", "No result"]], "No result leg bans the result market, so goals, cards and corners carry it")}
       ${chips("picks", [["likely", "Most likely"], ["value", "Overpriced"]])}
+      ${chips("minLeg", [["0", "Style's own"], ["55", "55%"], ["60", "60%"], ["65", "65%"], ["70", "70%"]],
+        "Read off the chance WITH the rest of the ticket, not the leg on its own. "
+        + "Over 979,090 graded legs HAWK runs 1.4 to 2.0 points high between 50% and 80%, "
+        + "so a 60% floor has been landing about 58%.")}
       <div class="two">${step("maxLegs", 2, 12, "legs")}${step("options", 2, 8, "options")}</div>
       <div class="tog">
         <button type="button" data-sw="priced" aria-pressed="${String(!!AB.priced)}">${esc(S.book)}-priced · no props</button>
@@ -1439,6 +1444,8 @@
     // lowest it accepts, which is the same thing as asking for no floor.
     target: (+AB.target >= 1.2 ? +AB.target : 1.2), style: AB.style,
     maxLegs: +AB.maxLegs || 5, focus: AB.focus, picks: AB.picks,
+    // a percentage in the settings, a probability to the engine
+    minLeg: (+AB.minLeg || 0) / 100,
     favourite: !!AB.favourite, extras: !!AB.extras,
     // never offered before, and it is the setting that matters most:
     // a build containing a prop comes in at 0.741 of fair, one

@@ -1448,6 +1448,17 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 .stage3d{margin-top:20px;perspective:1100px;perspective-origin:50% 25%;
   touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
 .stage3d.grabbing{cursor:grabbing}
+/* The tilted pitch is 401px wide inside a 335px box — a rotated element's
+   visual box is bigger than its layout box, and it counts toward the
+   document's width. On a phone that made the page 13px wider than the screen,
+   which is why both drawers (fixed, right:0) sat 13px off the edge: `right:0`
+   resolves against a containing block the overflow had widened.
+
+   Only at phone width. The stage has slack to lean into on a wider screen and
+   clipping there would cut the chips that lean out of a rotated pitch, which
+   is the whole look. `clip` rather than `hidden` so it never becomes a scroll
+   container, and -x only so the vertical lean is untouched. */
+@media (max-width:620px){ .stage3d{overflow-x:clip} }
 .stage3d img{pointer-events:none;-webkit-user-drag:none}
 .stage3d.p3d .pitch{overflow:visible;transform-style:preserve-3d;
   transform:rotateX(var(--rx)) rotateZ(var(--rz));transition:transform .5s var(--film);margin:-5% 0 -3%}

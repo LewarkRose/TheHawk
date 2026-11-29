@@ -127,9 +127,11 @@
     <div id="insights"></div>
     <p class="note">Every card is a number off this page, not a sentence HAWK wrote: the run is his
       own game-by-game record, the lead is that record against the rest of his side. Tap the hit
-      rate for the games behind it. <b>None of it is a value call</b> — Bet365 never publishes
-      prices for player markets, so the odds beside each one are HAWK's own estimate with nothing
-      to check them against.</p>
+      rate for the games behind it. Tap a market name on a card to open it in Selections with
+      every line on it, or <button type="button" class="jump" data-mkt="">open the player markets
+      now</button>. <b>None of it is a value call</b> — Bet365 never publishes prices for player
+      markets, so the odds beside each one are HAWK's own estimate with nothing to check them
+      against.</p>
   </div>
 </details>
 
@@ -1186,6 +1188,26 @@
     return out;
   }
 
+  /* Open Selections on one market's own group, or on the player chip when no
+     market is named. Opened before the scroll, the way #goSel does it, so the
+     block has its full height by the time anything measures where it ends. */
+  function goMarkets(market) {
+    const sel = $("#selWrap");
+    if (!sel) return;
+    S.cat = market && CATEGORIES[catOf(market)] ? catOf(market) : "Players";
+    markets();
+    sel.open = true;
+    let land = null;
+    if (market) {
+      for (const d of document.querySelectorAll("#markets details.mk")) {
+        const h = $("summary h4", d);
+        d.open = !!h && h.textContent === market;
+        if (d.open) land = d;
+      }
+    }
+    abGoTo(land || sel);
+  }
+
   const INS_WORD = { lead: "Leads the side", run: "On a run", against: "Against the record" };
   function insights(m) {
     const box = $("#insights"), wrap = $("#insWrap");
@@ -1201,7 +1223,9 @@
           ? `<img src="${esc(leg.photo)}" alt="" loading="lazy" onerror="this.remove()">` : ""}
           <div class="iwho"><span class="ik">${INS_WORD[kind]}</span>
             <h4>${esc(leg.player)}</h4>
-            <span class="im">${esc(leg.market || "")}</span></div></div>
+            <button type="button" class="im" data-mkt="${esc(leg.market || "")}"
+              title="Open ${esc(leg.market || "this market")} in Selections"
+              >${esc(leg.market || "")}</button></div></div>
         <p class="iw">${text}</p>
         <div class="ift">
           <span class="hr ${tone}" data-hist="${esc(leg.id)}" role="button" tabindex="0"
@@ -2627,6 +2651,22 @@
 
        Quoted attribute selector on purpose: a leg id is `p:home:3:shots2`
        and those colons would each need escaping unquoted. */
+    /* FROM A CARD INTO THE LIST IT CAME FROM.
+
+       Every card up there is a player market, and the only place the rest of
+       that market lives is Selections — shut by default, most of a screen
+       down the page, under a heading that says nothing about players. Five
+       cards that cannot be followed anywhere are five dead ends.
+
+       Selections stays shut by default. Open it is 300-odd legs above the
+       head to head, and the point of this route is that you arrive at the
+       one market you asked for rather than at all of them. The category
+       chip moves with you, and `markets()` opens the first two groups of
+       whatever is showing — so landing on Players lands on Player Shots
+       already open, which is the "player props should be open" part. */
+    const mkt = e.target.closest("[data-mkt]");
+    if (mkt) { e.preventDefault(); e.stopPropagation(); goMarkets(mkt.dataset.mkt); return; }
+
     const leg = e.target.closest(".leg[data-leg], .iadd[data-leg]");
     if (leg) {
       const id = leg.dataset.leg, i = S.slip.indexOf(id), on = i < 0;

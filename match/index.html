@@ -71,6 +71,10 @@
     <div class="read" id="read" hidden>
       <div class="b3" id="bar"></div>
       <div class="b3k" id="bark"></div>
+      <!-- The read: what HAWK makes of this match, in sentences, assembled
+           from numbers computed elsewhere on this page. It goes above the
+           derby note because the derby note is a footnote to it. -->
+      <p class="mread" id="mread" hidden></p>
       <p class="derby" id="derby" hidden></p>
       <!-- The facts belong with the fixture, not under it: who is refereeing,
            what shape they are in, when the prices were read — and the three
@@ -318,6 +322,7 @@
     $("#bar").innerHTML = `<i class="h" style="flex:${p.home || 0}"></i>`
       + `<i class="d" style="flex:${p.draw || 0}"></i><i class="a" style="flex:${p.away || 0}"></i>`;
     $("#bark").innerHTML = `<b>${esc(m.home)} ${hp[0]}%</b><b>Draw ${hp[1]}%</b><b>${esc(m.away)} ${hp[2]}%</b>`;
+    matchRead(m);
     if (m.derby) {
       $("#derby").innerHTML = `<b>Derby — ${esc(m.derby)}.</b> HAWK lifts this match's card lines by
         ${(m.derbyFactor || 1.23).toFixed(2)}×, measured over 3,106 matches. It leaves goals and
@@ -756,6 +761,107 @@
   /* The XIs, when there is one. HAWK.match() already carries m.players and
      m.lineups, so this costs no extra call — the page was holding the data
      and simply not drawing it. */
+  /* THE READ.
+
+     Every number in this paragraph is computed somewhere else on this page and
+     was, until now, left for you to assemble out of eight separate blocks: the
+     bar, the team-news fold, the numbers strip, the meta line, the lineups,
+     the table. A good preview opens with exactly these sentences and HAWK had
+     all of them and said none.
+
+     Assembled, not written. Each clause is a template over a figure, in the
+     same way abReason builds a leg's reasoning, so every claim is checkable
+     against the block it came from and nothing here can drift from the model.
+
+     The second sentence is the one no preview gives you: where HAWK's own
+     ratings differ from the price, and by how much. It is also the honest one
+     -- on most matches the answer is "barely, and 85% of this is theirs". */
+  function matchRead(m) {
+    const el = $("#mread");
+    if (!el) return;
+    const p = m.probs || {}, X = m.expected || {};
+    const n1 = (x) => (Math.round(x * 10) / 10).toFixed(1);
+    const say = [];
+
+    // 1. the result, and whose opinion it is
+    const hp = pc100([p.home, p.draw, p.away]);
+    const names = [esc(m.home), "the draw", esc(m.away)];
+    const order = [0, 1, 2].sort((a, b) => hp[b] - hp[a]);
+    say.push(`<b>${names[order[0]]} ${hp[order[0]]}%</b>, ${names[order[1]]} ${hp[order[1]]}%,
+      ${names[order[2]]} ${hp[order[2]]}%.`);
+
+    const mw = p.mix && p.mix.market, mo = p.model, mk = p.market;
+    if (p.mix && p.mix.ignored) {
+      say.push(`HAWK's own ratings disagreed with the bookmakers far enough to be set aside here,
+        so that is their price.`);
+    } else if (!mo) {
+      say.push(`HAWK has no ratings of its own for this fixture yet — that is the bookmakers'
+        price, de-margined.`);
+    } else if (mw != null && mk) {
+      const gaps = [["home", m.home], ["draw", "the draw"], ["away", m.away]]
+        .map(([k, label]) => ({ d: ((mo[k] || 0) - (mk[k] || 0)) * 100, label }))
+        .sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
+      const g = gaps[0];
+      say.push(`${Math.round((1 - mw) * 100)}% of that is HAWK's own ratings and the rest the
+        bookmakers'${Math.abs(g.d) >= 1 ? `; on its own HAWK puts ${esc(g.label)}
+        <b>${Math.abs(g.d).toFixed(1)} points ${g.d > 0 ? "higher" : "lower"}</b>` : `, and the two
+        agree to within a point`}.`);
+    }
+
+    // 2. who is missing that actually plays
+    const doubtful = (x) => x.status === "Doubtful" || /doubtful/i.test(x.back || "");
+    const outs = (side) => ((m.missing || {})[side] || [])
+      .filter((x) => !doubtful(x) && x.regular)
+      .sort((a, b) => (b.mins || 0) - (a.mins || 0));
+    const nameOut = (side, who) => `${esc(side)} are without
+      ${who.slice(0, 2).map((x) => `<b>${esc(x.name)}</b>${x.mins ? ` (${x.mins}′ in his last
+        ${x.apps === 1 ? "game" : plural(x.apps, "appearance")})` : ""}`).join(" and ")}${
+      who.length > 2 ? ` and ${who.length - 2} more` : ""}`;
+    /* A side can be missing seven men and none of them count as a regular --
+       either they genuinely are not, or HAWK has no minutes for them, which is
+       a different sentence and must not read as the first. Saying nothing at
+       all was the worst of the three: Brentford had seven out and the read
+       was silent. */
+    const definite = (side) => ((m.missing || {})[side] || []).filter((x) => !doubtful(x));
+    const clause = (side, name) => {
+      const regs = outs(side), all = definite(side);
+      if (regs.length) return nameOut(name, regs);
+      if (!all.length) return "";
+      const noData = all.every((x) => x.mins == null);
+      return `${esc(name)} have <b>${all.length}</b> out, ${noData
+        ? "none of whom HAWK has minutes for" : "none of them regulars"}`;
+    };
+    const ch = clause("home", m.home), ca = clause("away", m.away);
+    if (ch || ca) say.push([ch, ca].filter(Boolean).join("; ") + ".");
+
+    // 3. what HAWK thinks happens
+    const bits = [];
+    if (X.goals) bits.push(`<b>${n1(X.goals[0] + X.goals[1])} goals</b>`);
+    if (X.sot) bits.push(`${n1(X.sot[0] + X.sot[1])} shots on target (${esc(m.home)} ${
+      n1(X.sot[0])}, ${esc(m.away)} ${n1(X.sot[1])})`);
+    if (X.corners) bits.push(`${n1(X.corners)} corners`);
+    if (X.cards) bits.push(`${n1(X.cards[0] + X.cards[1])} cards`);
+    if (bits.length) say.push(`It expects ${bits.join(", ")}.`);
+
+    // 4. the referee, who owns the card line before anyone else does
+    const ref = m.referee || {};
+    if (ref.name && ref.avg != null) {
+      say.push(`${esc(ref.name)} averages ${n1(ref.avg)}${ref.games ? ` over ${ref.games} games` : ""}${
+        ref.factor && Math.abs(ref.factor - 1) >= 0.02
+          ? `, which takes the card line <b>${ref.factor > 1 ? "up" : "down"} ${
+             Math.abs((ref.factor - 1) * 100).toFixed(0)}%</b>` : ""}.`);
+    }
+
+    // 5. and the caveat that outranks all of it
+    const lu = m.lineups || {};
+    if (!(lu.home && lu.home.status === "Confirmed" && lu.away && lu.away.status === "Confirmed"))
+      say.push(`<i>Lineups are not confirmed yet, so the team news above is the injury list
+        rather than the XI.</i>`);
+
+    el.innerHTML = say.join(" ");
+    el.hidden = false;
+  }
+
   /* WHO IS MISSING. The data has been arriving in `m.missing` since it was
      written and nothing drew it -- 365Scores gives the name, the position, the
      injury and the expected return, three days before a lineup exists.

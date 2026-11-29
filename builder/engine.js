@@ -1075,9 +1075,29 @@
     // A source that was down leaves last-good files behind: say how old they are.
     const builtAt = (files, hours) => files.map((f) => f && f.built && Date.parse(f.built)).filter((t) => t && Date.now() - t > hours * 3600e3);
     const when = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-    const oldPlayers = builtAt([playersH, playersA], 12), oldRatings = builtAt([profH, profA], 48);
-    if (oldPlayers.length) warnings.push(`Player stats are from ${when(Math.min(...oldPlayers))} — StatsHub hasn't answered since, so any newer games aren't in them.`);
-    if (oldRatings.length) warnings.push(`Team ratings are from ${when(Math.min(...oldRatings))} — football-data hasn't answered since.`);
+    /* WHAT STALE ACTUALLY MEANS HERE, because the old test got it wrong in
+       both halves.
+
+       It read "player file older than 12 hours" and reported it as an outage
+       naming StatsHub. A club's player file is only rewritten WHEN THAT CLUB
+       PLAYS, so "older than 12 hours" is true of nearly every fixture on the
+       card: Arsenal's read "from Tue 24 Nov" for five days because Arsenal
+       last played on the 24th, which is not a fault and not news. And StatsHub
+       stopped being the source on 2026-10-29, when the pipeline moved to
+       365Scores' own per-match stats (engine/sources.py, s365_players) keyed on
+       the game id rather than a club name. Checked 29 Nov: 365Scores serves
+       them live, Toulouse's file was rebuilt on the 28th and Rennes' on the
+       27th. Nothing was broken; a warning fired on every match for a month
+       saying it was.
+
+       The profile file IS rewritten every run -- its `built` equals
+       meta.generated -- so it is the one thing here that tracks the BUILD
+       rather than the fixture list. One warning off that covers both: if the
+       build has not run, nothing is fresh; if it has, a club's old player file
+       just means they have not played. */
+    const oldBuild = builtAt([profH, profA], 6);
+    if (oldBuild.length) warnings.push(`HAWK's data files were last rebuilt ${
+      when(Math.min(...oldBuild))} — anything played since may not be in them.`);
 
     let quotes = dedupeQuotes([...quotes365, ...((meta && meta.uk) || [])]);
     if (pm) quotes.push({ book: "Polymarket", type: 1, market: "Full Time Result", value: "", source: "Polymarket",

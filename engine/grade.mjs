@@ -104,7 +104,7 @@ function sampleBuilders(id) {
   return out;
 }
 const newBands = () => BANDS.map(([lo, hi]) => ({ lo, hi, n: 0, p: 0, won: 0 }));
-const newTotals = () => ({ matches: 0, legs: 0, byMarket: {}, byKey: {}, byLeague: {}, keyBands: {},
+const newTotals = () => ({ matches: 0, legs: 0, byMarket: {}, byKey: {}, byLeague: {}, clvLeague: {}, keyBands: {},
                            recent: [], bands: newBands(), clv: {}, demargin: newDemargin(), builders: newBuilders() });
 // Which way of reading a closing price predicts the result best. Three reads of the
 // SAME leg (see grade-demargin.mjs) scored against the same outcome, so the only
@@ -898,6 +898,7 @@ const CLV_VERSION = 2;
 if ((state.clvVer || 1) !== CLV_VERSION) {
   const had = Object.values(T.clv || {}).reduce((a, c) => a + (c.n || 0), 0);
   T.clv = {};
+  T.clvLeague = {};   // same record, same era: reset the two together or they disagree
   state.clvVer = CLV_VERSION;
   console.log(`[grade] clv: v${CLV_VERSION} — closing-line record starting over (discarded ${had} leg(s) read the old way)`);
 }
@@ -1028,13 +1029,41 @@ for (const [id, pr] of Object.entries(state.pending)) {
     // HAWK vs the closing line on this exact leg (see closingChance above).
     const cc = closingChance(leg, f);
     if (cc) {
+      /* THE SAME SCORE, KEYED BY LEAGUE AS WELL AS BY MARKET.
+
+         The closing-line record has only ever been split by market, and across
+         42,306 legs that came back level: HAWK is as good as the price and no
+         better. But Bet365 quotes 20 markets on Serie A and 7 on Malta, and a
+         book quoting 7 is not pricing them with the same care. If an edge
+         survives anywhere it is in the thin leagues, and nothing here has ever
+         looked.
+
+         Screened 2026-11-29 on the only per-league closing prices that exist
+         — the 1,278 graded sub-legs in the bet log — and every league came
+         back inside the noise: the spread ran -0.005 (Ligue 1) to +0.003
+         (Premier League) on a Brier scale where 100 legs carry 0.007 of noise
+         on their own. But the leagues the question is actually about had 85
+         legs across twelve of them, so that screen could not test them at all.
+
+         This is the measurement that can. It promises nothing: the prior after
+         today is that it comes back flat like every other cut. It costs two
+         lines and a key in graded.json, and in a few months it answers the one
+         question left that has never had data behind it. */
       const c = (T.clv ||= {})[leg.market] ||= { n: 0, hawk: 0, market: 0, p: 0, q: 0, won: 0, oneSided: 0 };
-      if (!cc.demargined) c.oneSided++;
+      const cl = pr.league
+        ? ((T.clvLeague ||= {})[pr.league] ||= { n: 0, hawk: 0, market: 0, p: 0, q: 0, won: 0, oneSided: 0 })
+        : null;
+      if (!cc.demargined) { c.oneSided++; if (cl) cl.oneSided++; }
       else {
         const o = w ? 1 : 0;
         c.n++; c.won += o; c.p += leg.p; c.q += cc.q;
         c.hawk += (leg.p - o) ** 2;
         c.market += (cc.q - o) ** 2;
+        if (cl) {
+          cl.n++; cl.won += o; cl.p += leg.p; cl.q += cc.q;
+          cl.hawk += (leg.p - o) ** 2;
+          cl.market += (cc.q - o) ** 2;
+        }
         ccN++; ccHawk += (leg.p - o) ** 2; ccMkt += (cc.q - o) ** 2;
       }
       // Same leg, same outcome, three reads of the price. Scored only when all
@@ -1429,7 +1458,7 @@ await writeFile(path.join(ROOT, "data", "graded.json"), JSON.stringify({
   byLine: publishedLines(), weeks: T.weeks || {},
   // HAWK's Brier against the closing line's, on the same legs. `hawk` lower than
   // `market` means HAWK forecast that market better than the price did.
-  clv: T.clv || {}, demargin: T.demargin || newDemargin(), ev: T.ev || newEv(),
+  clv: T.clv || {}, clvLeague: T.clvLeague || {}, demargin: T.demargin || newDemargin(), ev: T.ev || newEv(),
   slopeAB: T.slopeAB || newSlopeAB(),
   // 1a's counters: what the sampler is recording right now. `stored` is a QUEUE,
   // not a stockpile — a match's tickets are deleted with its pending entry the

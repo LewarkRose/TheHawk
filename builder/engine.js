@@ -2962,13 +2962,34 @@
     const near = (t) => t.legs.length && at(t) >= target * 0.9 && at(t) <= target * 1.6;
     const free = (t) => t.legs.map((l) => l.id).filter((id) => !locked.includes(id) && e.legs[id].group !== "result");
     const found = new Map();
-    const run = (style, picks, banned) => {
-      const t = autoBuild(e.legs, target, style, +params.maxLegs || 10, locked, banned, params.favourite !== false, params.focus || "Mix", !!params.extras, picks, known);
+    /* THE SHAPE IS A SEARCH DIMENSION TOO. This varied style and criterion and
+       never the leg cap -- the one thing that actually drives what a ticket
+       costs. Measured 2026-11-29: 8.0% / 13.4% / 17.1% of stake on two, three
+       and four legs across the 435 struck builders in the bet log, and
+       0.84 / 0.74 / 0.67 / 0.60 back per euro on two, three, four and five
+       across the board's 13,101 graded tickets.
+
+       A tighter cap does not truncate the build, it changes it: `feasible`
+       inside autoBuild tests `chosen.length + 1 + need <= maxLegs`, so the
+       ceiling decides which candidates look reachable at all, and the ticket
+       comes back made of different legs rather than the same ones cut short.
+
+       Only caps at or BELOW yours. "Most legs" is your ceiling and this may
+       come in under it, never over it. Varied on the opening build of each
+       style and criterion, not on the ban-expansions below -- those exist for
+       variety and varying both would quadruple the work to buy very little.
+       Identical leg-sets dedupe on `key`, so a cap that changes nothing costs
+       one build and adds no option. */
+    const cap = Math.max(2, +params.maxLegs || 10);
+    const caps = [...new Set([2, 3, 4].filter((n) => n < cap))];
+    const run = (style, picks, banned, legCap = cap) => {
+      const t = autoBuild(e.legs, target, style, legCap, locked, banned, params.favourite !== false, params.focus || "Mix", !!params.extras, picks, known);
       if (t.legs.length && !found.has(key(t))) found.set(key(t), t);
       return t;
     };
     for (const style of styles) for (const picks of ["value", "likely"]) {
       const first = run(style, picks, base);
+      for (const legCap of caps) run(style, picks, base, legCap);
       if (depth < 1 || !first.legs.length) continue;
       for (const id of free(first)) {
         const t = run(style, picks, new Set([...base, id]));
@@ -2989,9 +3010,25 @@
     if (wanted.length) pool = wanted;
     const close = pool.filter(near);
     if (close.length) pool = close;
-    // Score: value at Bet365 counts most, then the chance to land, then few guessed prices and a price close to the target.
+    /* Score: value at Bet365 counts most, then the chance to land, then few
+       guessed prices -- and last, whether it did what you asked.
+
+       That last term used to be `0.15 * |log(at/target)|`, which punished
+       BEATING the target exactly as hard as missing it. That was reasonable
+       while `target` was compared against HAWK's fair odds, where coming in
+       long meant the estimate had drifted. It is not reasonable now the
+       comparison is Bet365's own price: a ticket that pays more than you asked
+       for is simply a better one, and only the shortfall is a fault.
+
+       A flat penalty rather than a slope, so it stays a stated precedence
+       instead of a tuned constant pretending to be a measurement -- the same
+       shape as the `10` above it. Five sits above the ~3 the rest of the terms
+       span, so anything reaching your price outranks anything that does not,
+       while a genuinely value-positive ticket that fell a little short can
+       still beat a fair-priced one that got there. */
     const score = (t) => { const w = worthOf(t);
-      return (w >= 1.02 ? 10 : 0) + w * 3 + (t.p || 0) - 0.08 * (t.guessed || 0) - 0.15 * Math.abs(Math.log(at(t) / target)); };
+      return (w >= 1.02 ? 10 : 0) + w * 3 + (t.p || 0) - 0.08 * (t.guessed || 0)
+             - (at(t) >= target - 0.005 ? 0 : 5); };
     pool.sort((x, y) => score(y) - score(x));
     // Three passes, each looser than the last. The backfill used to have no
     // diversity rule at all, which did not show while only five were asked for —

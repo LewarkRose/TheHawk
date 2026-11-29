@@ -1456,6 +1456,29 @@
     return `<div class="step"><span class="lab">Line</span>
       ${btn(sibs[i - 1], "−")}<span class="nxt">${esc(LINE_ID.exec(l.id)[2])}</span>${btn(sibs[i + 1], "+")}</div>`;
   }
+  /* WHICH REASONS SURVIVE A RE-PRICE.
+
+     autoBuild picks in order, and leg k is chosen given legs 1..k-1 and
+     nothing after them -- "picked over X from 9 legs that fitted here" is a
+     statement about the ticket as it stood at that moment. So a reason holds
+     exactly as long as the legs ahead of it are untouched, and no longer.
+
+     Step leg 2's line: leg 1 keeps its reason, leg 2 has a new id and so no
+     reason at all, and legs 3 and 4 lose theirs -- they were picked to go
+     with a leg that is not on the ticket any more. Drop leg 4 instead and
+     all three in front of it keep everything.
+
+     The alternative was carrying the lot, which is how the card ends up
+     printing a choice made against a ticket you have since edited. */
+  function abCarryWhy(prevLegs, nextIds) {
+    const why = {}, prev = (prevLegs || []).map((l) => l.id);
+    for (let i = 0; i < nextIds.length && i < prev.length; i++) {
+      if (prev[i] !== nextIds[i]) break;
+      if (prevLegs[i].why) why[nextIds[i]] = prevLegs[i].why;
+    }
+    return Object.keys(why).length ? why : null;
+  }
+
   /* Moving a line REPRICES the whole ticket, which is the reason this goes
      through the engine instead of editing a label. Legs on one match are
      priced together, so Under 9.5 → Under 10.5 changes what every other leg
@@ -1469,7 +1492,7 @@
     if (ids.includes(toId)) return;            // already on the ticket
     const next = ids.slice(); next[i] = toId;
     let out = null;
-    try { out = window.HAWK.evaluate({ id: String(S.id), legs: next }); } catch { /* below */ }
+    try { out = window.HAWK.evaluate({ id: String(S.id), legs: next, why: abCarryWhy(t.legs, next) }); } catch { /* below */ }
     if (!out || !out.legs || out.legs.length !== next.length) {
       abNote("That line cannot be priced with the rest of this ticket.");
       return;
@@ -1500,7 +1523,9 @@
       return;
     }
     let t = null;
-    try { t = window.HAWK.evaluate({ id: String(S.id), legs: S.slip }); } catch { /* below */ }
+    const was = abOpts[abAt] || null;
+    try { t = window.HAWK.evaluate({ id: String(S.id), legs: S.slip,
+                                     why: was ? abCarryWhy(was.legs, S.slip) : null }); } catch { /* below */ }
     if (!t || !t.legs || t.legs.length !== S.slip.length) {
       abNote("Those legs can't all be priced together, so the ticket above still shows the last set that could.");
       return;

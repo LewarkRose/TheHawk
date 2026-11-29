@@ -2906,7 +2906,14 @@
     return autoBuild(e.legs, +body.target || 3, body.style, +body.maxLegs || 10, body.locked || [], new Set(body.banned || []),
                      body.favourite !== false, body.focus || "Mix", !!body.extras, body.picks === "value" ? "value" : "likely", new Set(body.known || []));
   }
-  const evaluateBody = (body) => evaluate(entryFor(body.id).legs, body.legs || []);
+  /* `why` is autoBuild's -- a re-price has chosen nothing and invents none.
+     The caller sends back the reasons from the ticket it is re-pricing, and
+     only for the legs they are still true of: a selection reason is a claim
+     about the state of the ticket at the moment that leg was picked, so it
+     stops being true the moment a leg before it changes. match/index.html
+     works that out (abCarryWhy); here an id with no entry simply gets none,
+     which is what a hand-built slip has always sent. */
+  const evaluateBody = (body) => evaluate(entryFor(body.id).legs, body.legs || [], body.why || null);
   const buildBodyPriced = (body) => { const e = entryFor(body.id); return withPriced(e, body); };
   // "Build again": up to `count` different tickets for the same settings. The
   // first is the normal build; the others come from building again with one

@@ -90,6 +90,61 @@ export function shinChance(opts, want) {
   return isFinite(q) && q > 0 && q < 1 ? q : null;
 }
 
+/** POWER WITH A SEPARATE EXPONENT FOR THE DRAW.
+ *
+ *  The finding this exists to test, from a 2026 study over 90,014 football
+ *  matches across five bookmakers: proportional de-margining is the WORST
+ *  method on overall log-loss, and the only one that does not statistically
+ *  misprice draws. Every favourite-longshot corrector — Shin, power, and the
+ *  paper's own — significantly UNDER-estimates them. HAWK's own A/B said the
+ *  same thing from the other end: prop beat power and shin here, and prop was
+ *  kept without anyone being able to say why.
+ *
+ *  The draw is the long price in most 1X2 books, so a correction that shrinks
+ *  long prices hardest shrinks the draw hardest — and the draw is precisely
+ *  the outcome that does NOT carry the bias, because it is the residual after
+ *  both teams' strengths are set rather than a bet on an underdog.
+ *
+ *  DIRECTION IS NOT SETTLED, so this brackets rather than guesses. The 90k
+ *  study says correctors UNDER-estimate draws, which wants a weaker draw
+ *  exponent (r < 1). HAWK's own 1,865-match record says the opposite — its
+ *  draw chance reads 24.1% against 21.8% that drew, a -2.35 point gap outside
+ *  a +-1.94 noise band — which wants a STRONGER one (r > 1). Those measure
+ *  different things (that gap is HAWK's blended number, not the de-margined
+ *  market read, so the model or the blend could own it instead), and this
+ *  block is the first thing that isolates the de-margining on its own.
+ *
+ *  So: one exponent for the decisive outcomes, another for the draw.
+ *  Solve k with (1/home)^k + (1/draw)^(k*r) + (1/away)^k = 1 for a fixed
+ *  ratio r < 1. r = 1 is plain power. Nothing here picks r — two values are
+ *  scored against the same legs and the record decides, the way a market
+ *  earns its learning correction.
+ *
+ *  Three-way books only. Everywhere else it returns the plain power read, so
+ *  the column is never silently absent — a method that declined the hard
+ *  lines would look like the best one.
+ */
+export function splitPowerChance(lineType, opts, want, r) {
+  const drawKey = ["X", "Draw", "x"].find((k) => opts[k] > 1);
+  const keys = Object.keys(opts).filter((k) => opts[k] > 1);
+  if (!drawKey || keys.length !== 3) return powerChance(opts, want);
+  const mine = opts[want];
+  if (!(mine > 1)) return null;
+  const sum = (k) => keys.reduce((a, key) =>
+    a + (1 / opts[key]) ** (key === drawKey ? k * r : k), 0);
+  /* The root is NOT always above k = 1. With r > 1 the draw term is already
+     shrunk at k = 1, so the sum can start below one while there is still
+     margin to remove — the 'sum(1) <= 1' guard plain power uses rejected
+     every r = 1.4 book and silently emptied the whole column. Bracket the
+     root instead of assuming where it sits. */
+  const LO = 0.05, HI = 64;
+  if (!(sum(LO) > 1) || !(sum(HI) < 1)) return null;   // no root in range
+  const k = solve(sum, LO, HI, 1);
+  if (k == null || !(k > 0)) return null;
+  const q = (1 / mine) ** (want === drawKey ? k * r : k);
+  return q > 0 && q < 1 ? q : null;
+}
+
 /** All three reads of the same line, or null where they cannot be compared
  *  on equal terms. Only legs where every method answered are ever scored. */
 export function closingChancesAll(lineType, opts, want) {
@@ -98,5 +153,14 @@ export function closingChancesAll(lineType, opts, want) {
   const prop = closingChanceFor(lineType, opts, want);
   const power = powerChance(opts, want), shin = shinChance(opts, want);
   if (prop == null || power == null || shin == null) return null;
-  return { prop, power, shin };
+  // The two draw-split reads ride alongside. They are allowed to be null
+  // without killing the row — the three original columns are what the
+  // existing record is made of and must not start skipping legs because a
+  // new arm declined one.
+  // one below plain power, two above: the two literatures disagree on sign
+  const d85 = splitPowerChance(lineType, opts, want, 0.85);
+  const d115 = splitPowerChance(lineType, opts, want, 1.15);
+  const d140 = splitPowerChance(lineType, opts, want, 1.40);
+  if (d85 == null || d115 == null || d140 == null) return { prop, power, shin };
+  return { prop, power, shin, d85, d115, d140 };
 }

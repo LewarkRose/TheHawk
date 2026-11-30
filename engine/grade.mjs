@@ -123,6 +123,31 @@ const newDemargin = () => ({ ver: 2, n: 0, skipped: 0, prop: 0, power: 0, shin: 
                              bands: newDmBands(), byMarket: {} });
 const newDmCell = () => ({ n: 0, won: 0, prop: 0, power: 0, shin: 0, qProp: 0, qPower: 0, qShin: 0 });
 
+/* THE DRAW SPLIT — its own block, deliberately, rather than two more columns
+   on `demargin`.
+
+   Columns there have to cover identical legs or the comparison is a lie, so
+   adding arms means bumping DEMARGIN_VERSION, and that wipes the 7,138 legs
+   already recorded. This block starts empty either way; there is no reason to
+   take the old record down with it. It re-records prop and power inside
+   itself so the four arms here are always over the same legs and comparable
+   without ever being read against the older block.
+
+   `byOutcome` is the whole point. The claim being tested is not "power is
+   better" — it is that power is better everywhere EXCEPT the draw, which is
+   why prop won HAWK's own A/B. Split draw from decisive and the two should
+   disagree; pooled, they cancel and say nothing.
+
+   `said` sums alongside the Brier so over- and under-estimation is readable
+   directly: said 26.1% against 25.3% landed is a different fact from a Brier
+   score, and it is the fact the 2.2-point draw error was measured in. */
+const newDsCell = () => ({ n: 0, won: 0,
+                           prop: 0, power: 0, d85: 0, d115: 0, d140: 0,
+                           saidProp: 0, saidPower: 0, saidD85: 0, saidD115: 0, saidD140: 0 });
+const newDrawSplit = () => ({ ver: 1, n: 0, byOutcome: { draw: newDsCell(), decisive: newDsCell() } });
+const DS_ARMS = ["prop", "power", "d85", "d115", "d140"];
+const DS_SAID = { prop: "saidProp", power: "saidPower", d85: "saidD85", d115: "saidD115", d140: "saidD140" };
+
 // ---------- 💷 THE ONLY BLOCK ON THIS BOARD THAT IS ABOUT MONEY ----------
 // Everything else here measures ACCURACY — Brier, calibration, points of
 // probability. None of it answers the question the Vault is for: would backing
@@ -1089,6 +1114,20 @@ for (const [id, pr] of Object.entries(state.pending)) {
           band.qProp += cc.all.prop; band.qPower += cc.all.power; band.qShin += cc.all.shin;
         }
       }
+      /* Scored only where every arm answered, which is three-way books —
+         splitPowerChance falls back to plain power elsewhere and those rows
+         would compare a method against itself. */
+      if (cc.all && cc.all.d115 != null) {
+        const S = (T.drawSplit ||= newDrawSplit());
+        if ((S.ver || 0) !== 1) Object.assign(S, newDrawSplit());
+        const o = w ? 1 : 0;
+        const cell = S.byOutcome[/:draw$/.test(leg.id || "") ? "draw" : "decisive"];
+        S.n++; cell.n++; cell.won += o;
+        for (const k of DS_ARMS) {
+          cell[k] += (cc.all[k] - o) ** 2;
+          cell[DS_SAID[k]] += cc.all[k];
+        }
+      }
       // The money ledger (see EV_BANDS). Same legs as the closing-line block, so
       // the two can be read against each other: one says whether HAWK forecast
       // better, this says whether that was worth anything.
@@ -1513,7 +1552,8 @@ await writeFile(path.join(ROOT, "data", "graded.json"), JSON.stringify({
   archive: { months: arch.months, rows: arch.rows, refused: arch.refused,
              at: "data/grading/archive/<month>.jsonl" },
   result: T.result || newResult(), drawBands: T.drawBands || newDrawBands(),
-  byLine: publishedLines(), propLine: publishedPropLines(), weeks: T.weeks || {},
+  byLine: publishedLines(), propLine: publishedPropLines(),
+  drawSplit: T.drawSplit || null, weeks: T.weeks || {},
   // HAWK's Brier against the closing line's, on the same legs. `hawk` lower than
   // `market` means HAWK forecast that market better than the price did.
   clv: T.clv || {}, clvLeague: T.clvLeague || {}, demargin: T.demargin || newDemargin(), ev: T.ev || newEv(),

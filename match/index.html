@@ -109,6 +109,25 @@
           and cards leg on this page is priced from.</p>
       </div>
 
+<!-- THE MATCHUP. Every expected number on this page is one side's attack
+     strength times the other's defence, and the page has only ever been shown
+     the product. 2.6 goals between a strong attack and a strong defence is a
+     different match from 2.6 between two average sides, and you could not
+     tell them apart.
+
+     This is the half HAWK threw away. It changes no price — these ARE the
+     numbers behind every price — but it is the difference between a figure
+     and a reason, and it is the one place the model can be argued with. -->
+<details class="sub fold" id="muWrap" data-fold="matchup" data-open-default hidden>
+  <summary><div class="wrap"><div class="lede"><h3><span class="emj">⚖️</span>The matchup</h3><span
+    class="n" id="muN"></span><span class="mk-t"></span></div></div></summary>
+
+  <div class="wrap">
+    <div id="matchup"></div>
+    <p class="note" id="muNote"></p>
+  </div>
+</details>
+
 <!-- WHAT STANDS OUT. Bet365 runs an Opta-written card at the top of every
      market list — "he commits 2.6 fouls a match, most in the side" — and it
      is the one thing on their page HAWK had no answer to. HAWK holds strictly
@@ -861,6 +880,7 @@
     moment(m);
     abControls();
     numbers(m);
+    matchup(m);
     insights(m);
     upset(m);
     scoreGrid(m);
@@ -1047,6 +1067,120 @@
     $("#luN").textContent = confirmed ? "confirmed"
       : (lu.home.guess || lu.away.guess) ? "HAWK's guess" : "predicted";
     $("#luWrap").hidden = false;
+  }
+
+  /* ================================================== THE MATCHUP
+
+     Where one side's strength meets the other's weakness, which is what every
+     tactical preview worth reading is built on. HAWK has held both halves
+     since the profiles were written and has only ever multiplied them.
+
+     A rank is what makes it a sentence rather than a statistic. "20% above
+     average" tells you nothing until you know it is second in the league, and
+     the ranks only became trustworthy once sides with under three games this
+     season were dropped — the profile files carry last season's clubs, which
+     had Serie A reading 23 teams.
+
+     Cross-league ties (cups, internationals) print the ranks but never
+     compare them: 3rd in Serie A and 3rd in Malta's top flight are not the
+     same sentence, and a block that quietly treats them as one is worse than
+     a block that says nothing. */
+  /* A VERB PER STAT. The first version shared one template and produced
+     "AC Milan's cards against Cagliari — Cagliari concede 2nd-fewest",
+     which is wrong twice: a card is not conceded, and the defensive number
+     for cards means "how often the OTHER side gets booked", not how often
+     this one does. */
+  const MU_STAT = {
+    goals:   { word: "goals",           att: (e) => `they score ${e}`,
+               def: (t, e) => `${t} concede ${e}` },
+    shots:   { word: "shots",           att: (e) => `they have ${e}`,
+               def: (t, e) => `${t} allow ${e}` },
+    sot:     { word: "shots on target", att: (e) => `they hit ${e}`,
+               def: (t, e) => `${t} allow ${e}` },
+    corners: { word: "corners",         att: (e) => `they win ${e}`,
+               def: (t, e) => `${t} concede ${e}` },
+    cards:   { word: "bookings",        att: (e) => `they pick up ${e}`,
+               def: (t, e) => `${t}'s opponents pick up ${e}` },
+  };
+  const muOrd = (n) => `${n}${[11, 12, 13].includes(n % 100) ? "th"
+    : { 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th"}`;
+
+  // only the ends of the table are worth a word; the middle is just a number
+  const muEdge = (rank, of) => {
+    if (!rank || !of) return null;
+    if (rank === 1) return "the most in the league";
+    if (rank === of) return "the fewest in the league";
+    if (rank <= 3) return `the ${muOrd(rank)}-most of ${of}`;
+    if (rank > of - 3) return `the ${muOrd(of - rank + 1)}-fewest of ${of}`;
+    return null;
+  };
+
+  function matchup(m) {
+    const box = $("#matchup"), wrap = $("#muWrap"), S2 = m.strength;
+    if (!box || !wrap) return;
+    if (!S2) { wrap.hidden = true; return; }
+
+    /* Every attack against every defence. The product is exactly what
+       expectedPair computes for the numbers strip above, so a sentence here
+       can never disagree with the figure there. */
+    const pairs = [];
+    for (const [stat, cfg] of Object.entries(MU_STAT)) {
+      for (const [att, dfn] of [["home", "away"], ["away", "home"]]) {
+        const A = (S2[att].stats || {})[stat], D = (S2[dfn].stats || {})[stat];
+        if (!A || !D || A.att == null || D.def == null) continue;
+        pairs.push({ stat, cfg, att, dfn, x: A.att * D.def,
+          attRank: A.attRank, defRank: D.defRank,
+          attOf: S2[att].of, defOf: S2[dfn].of,
+          name: att === "home" ? m.home : m.away,
+          foe: dfn === "home" ? m.home : m.away });
+      }
+    }
+    if (!pairs.length) { wrap.hidden = true; return; }
+
+    const say = pairs.slice().sort((a, b) => Math.abs(b.x - 1) - Math.abs(a.x - 1))
+      .filter((p) => Math.abs(p.x - 1) >= 0.10).slice(0, 3)
+      .map((p) => {
+        const up = p.x > 1, pct = Math.round(Math.abs(p.x - 1) * 100);
+        // the sharper of the two halves is the one worth naming, and the
+        // attacking one says "they" because the subject is already that side
+        const aE = muEdge(p.attRank, p.attOf), dE = muEdge(p.defRank, p.defOf);
+        const why = dE ? p.cfg.def(esc(p.foe), dE)
+                  : aE ? p.cfg.att(aE) : "";
+        return `<li><b>${esc(p.name)}</b>'s ${esc(p.cfg.word)} against
+          <b>${esc(p.foe)}</b>: <i>${pct}% ${up ? "more" : "fewer"}</i> than a typical game${
+          why ? ` — ${why}` : ""}.</li>`;
+      });
+
+    const cell = (side, stat, which) => {
+      const r = (S2[side].stats || {})[stat];
+      if (!r || r[which] == null) return `<span class="mu-v">—</span>`;
+      const rank = r[which + "Rank"], of = S2[side].of;
+      const edge = muEdge(rank, of);
+      return `<span class="mu-v${edge ? " far" : ""}">${r[which].toFixed(2)}<i>${
+        rank ? `${muOrd(rank)}/${of}` : ""}</i></span>`;
+    };
+
+    box.innerHTML = `
+      ${say.length ? `<ul class="mu-say">${say.join("")}</ul>` : ""}
+      <div class="mu-grid">
+        <div class="mu-h"><span></span><span>${esc(m.home)}</span><span>${esc(m.away)}</span></div>
+        ${Object.entries(MU_STAT).filter(([s]) => (S2.home.stats || {})[s] || (S2.away.stats || {})[s])
+          .map(([stat, cfg]) => `<div class="mu-r">
+            <span class="mu-k">${esc(cfg.word)}</span>
+            <span class="mu-p"><em>make</em>${cell("home", stat, "att")}<em>concede</em>${cell("home", stat, "def")}</span>
+            <span class="mu-p"><em>make</em>${cell("away", stat, "att")}<em>concede</em>${cell("away", stat, "def")}</span>
+          </div>`).join("")}
+      </div>`;
+
+    $("#muN").textContent = `${S2.home.games} and ${S2.away.games} games in`;
+    $("#muNote").innerHTML = `<b>1.00 is an average side.</b> 1.20 to make means 20% more than
+      the league's typical game, and the rank beside it is out of the ${S2.home.of} clubs with
+      three league games this season — last season's relegated sides are left out, or Serie A
+      would read 23 teams. ${S2.sameLeague ? "" : `<b>These two are not in the same league</b>,
+      so a rank on one side is not comparable with a rank on the other. `}These are the numbers
+      every goals, corners and cards figure above is built from — <b>they change no price</b>,
+      they are the price, shown in halves so you can disagree with it.`;
+    wrap.hidden = false;
   }
 
   /* ================================================== WHAT STANDS OUT

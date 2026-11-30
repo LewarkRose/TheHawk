@@ -961,6 +961,44 @@
       return [avgH * th.att * ta.def, avgA * ta.att * th.def];
     } catch { return null; }
   }
+  /* THE TWO HALVES OF EVERY EXPECTATION, KEPT.
+
+     expectedPair multiplies one side's attack strength by the other's defence
+     and returns a number. Both halves say something the product cannot: 2.6
+     goals from a strong attack against a strong defence is a different match
+     from 2.6 between two average sides, and the page has only ever been shown
+     the product.
+
+     Ranked inside the team's own league, because "20% above average" means
+     nothing until you know whether that is second or twelfth. Ranked only
+     against sides with three league games this season — the profile files
+     carry last season's clubs too, which is why Serie A reads 23 teams, and
+     a rank out of 23 in a 20-team league is a wrong sentence, not a rounding
+     error. */
+  const STRENGTH_STATS = ["goals", "shots", "sot", "corners", "cards"];
+  function strengthOf(prof, name) {
+    if (!prof || !prof.teams || !prof.teams[name]) return null;
+    const me = prof.teams[name];
+    const live = Object.values(prof.teams).filter((t) => (t.games_this_season || 0) >= 3);
+    if (live.length < 6) return null;         // too few for a rank to mean anything
+    const out = { games: me.games_this_season || 0, of: live.length, stats: {} };
+    for (const stat of STRENGTH_STATS) {
+      if (!me[stat]) continue;
+      const row = {};
+      for (const side of ["att", "def"]) {
+        const v = me[stat][side];
+        if (typeof v !== "number") continue;
+        // 1 = the most in the league, whichever end that is good for
+        const vals = live.map((t) => (t[stat] || {})[side]).filter((x) => typeof x === "number");
+        vals.sort((a, b) => b - a);
+        row[side] = v;
+        row[side + "Rank"] = vals.indexOf(v) + 1 || null;
+      }
+      if (row.att != null || row.def != null) out.stats[stat] = row;
+    }
+    return Object.keys(out.stats).length ? out : null;
+  }
+
   function refereeFactor(avg, games, leagueAvg) {
     if (!avg || !games || !leagueAvg) return 1;
     return ((games * avg + REF_SHRINK_GAMES * leagueAvg) / (games + REF_SHRINK_GAMES)) / leagueAvg;
@@ -3022,6 +3060,17 @@
       probs: { home: sumCells(M, (i, j) => i > j), draw: sumCells(M, (i, j) => i === j), away: sumCells(M, (i, j) => i < j),
                market, polymarket: an.polymarket, model, mix: { market: an.marketW, ignored: !!an.ignored } },
       expected: sim.exp, grid, table: { home: tableRow(an.homeComp), away: tableRow(an.awayComp) }, form: an.form,
+      // the halves behind `expected` — see strengthOf. Null for a side whose
+      // league HAWK has no profile for, which is every international and most
+      // cups, so the page must not assume it is there.
+      strength: (() => { const [pH, fH, pA, fA] = an.profiles || [];
+        const h = strengthOf(pH, fH), a = strengthOf(pA, fA);
+        // NOT `pH === pA`: both profiles are fetched in one Promise.all, so for
+        // two clubs in the same league the cache can hand back two objects and
+        // identity says "different league" for an ordinary Serie A fixture.
+        // Each side appearing in the other's team list is the real test.
+        const same = !!(h && a && (pH === pA || (pH.teams[fA] && pA.teams[fH])));
+        return h && a ? { home: h, away: a, sameLeague: same } : null; })(),
       legs: legJSON, priceBook: PRICE_BOOK,
       players: Object.fromEntries(Object.entries(squads).map(([side, sq]) => [side, sq.map((p) => ({
         name: p.name, pos: p.pos, status: p.status, photo: p.photo, photo2: p.photo2 || null, start_p: p.start_p, doubtful: p.doubtful, sh90: p.sh90, sot90: p.sot90,

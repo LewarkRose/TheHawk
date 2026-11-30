@@ -201,6 +201,43 @@ img{display:block;max-width:100%}
 .mread b{color:var(--gold-hi);font-weight:600}
 .mread i{font-style:normal;color:var(--faint)}
 
+/* THE MATCHUP — the two halves behind every expected number.
+
+   Ruled rows, no boxes, tabular figures, and nothing on it moves: it is the
+   most figure-dense block on the page and a hover that shifts a column would
+   make five numbers jump at once. Every class is scoped under its block,
+   because `.mu-v` loose in a flat namespace is a trap. */
+.mu-say{margin:0 0 20px;padding:0;list-style:none}
+.mu-say li{padding:9px 0 9px 15px;border-left:1px solid var(--rule-gold);
+  margin-bottom:8px;font-size:13.5px;line-height:1.7;color:var(--muted)}
+.mu-say li b{color:var(--text);font-weight:600}
+.mu-say li i{font-style:normal;color:var(--gold-hi);font-weight:600}
+
+.mu-grid{display:block}
+.mu-h,.mu-r{display:grid;grid-template-columns:minmax(78px,1fr) minmax(0,2fr) minmax(0,2fr);
+  gap:12px;align-items:center}
+.mu-h{padding-bottom:9px;border-bottom:1px solid var(--rule-2)}
+.mu-h span{font:700 9.5px/1.3 var(--mono);letter-spacing:.14em;text-transform:uppercase;
+  color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mu-h span:first-child{color:transparent}
+.mu-r{padding:11px 0;border-bottom:1px solid var(--rule)}
+.mu-k{font:400 11.5px/1.3 var(--mono);letter-spacing:.04em;color:var(--text)}
+.mu-p{display:flex;align-items:baseline;gap:6px;min-width:0}
+.mu-p em{font-style:normal;font:400 8.5px/1 var(--mono);letter-spacing:.1em;
+  text-transform:uppercase;color:var(--faint)}
+.mu-v{font:700 13px/1 var(--mono);font-variant-numeric:tabular-nums;color:var(--muted)}
+.mu-v i{display:block;margin-top:3px;font-style:normal;font-weight:400;font-size:8.5px;
+  letter-spacing:.06em;color:var(--faint)}
+/* an end-of-table number is the only one worth colouring: it is the one that
+   makes a sentence rather than a statistic */
+.mu-v.far{color:var(--gold-hi)}
+.mu-v.far i{color:var(--gold)}
+@media (max-width:620px){
+  .mu-h,.mu-r{grid-template-columns:minmax(64px,1fr) minmax(0,1.6fr) minmax(0,1.6fr);gap:8px}
+  .mu-p em{display:none}
+  .mu-v{font-size:12px}
+}
+
 /* WHAT STANDS OUT — the cards above the radar.
 
    A card is a sheet of its own, cut edge and all, because each one is a

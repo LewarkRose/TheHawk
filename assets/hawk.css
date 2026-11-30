@@ -201,6 +201,12 @@ img{display:block;max-width:100%}
 .mread b{color:var(--gold-hi);font-weight:600}
 .mread i{font-style:normal;color:var(--faint)}
 
+/* what walks out with an injured player, on his team-news row. Gold because
+   it is the one figure in the block the model above it does not know. */
+.tn-row .mins .sh{display:block;margin-top:4px;font:700 9.5px/1 var(--mono);
+  letter-spacing:.04em;color:var(--gold-hi)}
+.tn-row.maybe .mins .sh{color:var(--gold)}
+
 /* THE MATCHUP — the two halves behind every expected number.
 
    Ruled rows, no boxes, tabular figures, and nothing on it moves: it is the

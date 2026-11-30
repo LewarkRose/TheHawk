@@ -999,6 +999,66 @@
     return Object.keys(out.stats).length ? out : null;
   }
 
+  /* HOW MUCH OF A SIDE ONE PLAYER IS.
+
+     The founding request for this whole app was "imagine Haaland is injured,
+     I want HAWK to know and say Arsenal have a chance". It still does not.
+     `an.missing` is read in exactly one place — the upset radar, as a soft
+     nudge — and the model never sees it: a team's expected goals comes from
+     expectedPair(), a season rating of the CLUB. Take the top scorer out and
+     the total does not move; the simulation just hands his goals to somebody
+     else.
+
+     This does not fix that. Moving the rating needs a measurement nobody has
+     run — how far a side actually drops without a regular — and a guessed
+     constant in a model that is currently calibrated would be worse than the
+     gap. What it does is put the size of the hole on the page, which is what
+     an analyst says out loud and HAWK never has: Haaland is 36% of City's
+     goals, and Arsenal's most relied-on man is 18%.
+
+     Shares are OF THE LISTED SQUAD, not of the club's league total: players
+     who have since left still have goals in the season and are not here to
+     be counted, so a share of the real total would read low and drift. Said
+     that way on the page too. */
+  /* Off the FULL roster, not the squad. The first version read `squads`,
+     which holds the XI and the bench — so every injured player came back
+     with no share at all, which is the one case this exists for.
+
+     One common window for everybody, rather than each man's own last 20:
+     a player with twenty games stored reaches further back than one with
+     six, and summing those into a team total compares different slices of
+     the season. RELIANCE_DAYS from the newest match in the file. */
+  const RELIANCE_DAYS = 150;
+  function relianceOf(rows) {
+    if (!rows || !rows.length) return null;
+    const newest = Math.max(0, ...rows.flatMap((p) => (p.matches || []).map((m) => m.ts || 0)));
+    if (!newest) return null;
+    const from = newest - RELIANCE_DAYS * 86400;
+    const tally = rows.map((p) => {
+      let goals = 0, shots = 0, apps = 0;
+      for (const m of p.matches || []) {
+        if (!m.ts || m.ts < from) continue;
+        apps++;
+        goals += m.goals || 0;
+        shots += m.shots || 0;
+      }
+      return { name: p.name, goals, shots, apps };
+    });
+    const tot = tally.reduce((a, r) => ({ goals: a.goals + r.goals, shots: a.shots + r.shots }),
+                             { goals: 0, shots: 0 });
+    if (!(tot.goals > 0)) return null;
+    const share = {};
+    for (const r of tally) {
+      if (!r.apps) continue;
+      share[r.name] = { goals: r.goals / tot.goals, shots: tot.shots > 0 ? r.shots / tot.shots : null,
+                        goalsScored: r.goals, apps: r.apps };
+    }
+    const top = tally.slice().sort((a, b) => b.goals - a.goals)[0];
+    return { share, squadGoals: tot.goals, days: RELIANCE_DAYS,
+             top: top && top.goals > 0 ? { name: top.name, goals: top.goals / tot.goals,
+                                           goalsScored: top.goals } : null };
+  }
+
   function refereeFactor(avg, games, leagueAvg) {
     if (!avg || !games || !leagueAvg) return 1;
     return ((games * avg + REF_SHRINK_GAMES * leagueAvg) / (games + REF_SHRINK_GAMES)) / leagueAvg;
@@ -3063,6 +3123,9 @@
       // the halves behind `expected` — see strengthOf. Null for a side whose
       // league HAWK has no profile for, which is every international and most
       // cups, so the page must not assume it is there.
+      // who a side leans on, and by how much — see relianceOf
+      reliance: { home: relianceOf(playerRows(an.players[0])),
+                  away: relianceOf(playerRows(an.players[1])) },
       strength: (() => { const [pH, fH, pA, fA] = an.profiles || [];
         const h = strengthOf(pH, fH), a = strengthOf(pA, fA);
         // NOT `pH === pA`: both profiles are fetched in one Promise.all, so for
@@ -3115,6 +3178,11 @@
     for (const side of ["home", "away"]) {
       const rows = playerRows(an.players[side === "home" ? 0 : 1]) || [];
       const names = rows.map((p) => p.name);
+      // what walks out of the side with him. Computed here because this is
+      // where the 365Scores injury name is already resolved against the
+      // stats file's spelling — doing it again on the page would be a second
+      // matcher to keep in step with this one.
+      const rel = relianceOf(rows);
       out[side] = ((an.missing || {})[side] || []).map((m) => {
         const hit = names.length ? bestMatch(m.name, names, 0.6) : null;
         const p = hit ? rows.find((r) => r.name === hit) : null;
@@ -3122,7 +3190,8 @@
         const mins = last5 && last5.length ? last5.reduce((s, x) => s + (x.minutes || 0), 0) : null;
         return { ...m, mins, apps: last5 ? last5.length : null,
                  lastTs: last5 && last5.length ? last5[0].ts || null : null,
-                 regular: mins == null ? null : mins >= 270 };
+                 regular: mins == null ? null : mins >= 270,
+                 share: (hit && rel && rel.share[hit]) || null };
       });
     }
     return out;

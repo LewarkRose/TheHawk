@@ -946,12 +946,22 @@
 
     // 2. who is missing that actually plays
     const doubtful = (x) => x.status === "Doubtful" || /doubtful/i.test(x.back || "");
+    /* Ordered by what the side LOSES, not by who played most. Sorting on
+       minutes named Semenyo (5% of City's goals) over Cherki (19%) on the
+       first fixture this ran against, and the read only names two. */
     const outs = (side) => ((m.missing || {})[side] || [])
       .filter((x) => !doubtful(x) && x.regular)
-      .sort((a, b) => (b.mins || 0) - (a.mins || 0));
+      .sort((a, b) => (((b.share || {}).goals || 0) - ((a.share || {}).goals || 0))
+                   || ((b.mins || 0) - (a.mins || 0)));
+    /* His share of the goals beats his minutes here. Minutes say he plays;
+       the share says what the side loses, which is the thing the sentence is
+       for — and it is the only number in the read that HAWK's own chances
+       above it do NOT account for. */
     const nameOut = (side, who) => `${esc(side)} are without
-      ${who.slice(0, 2).map((x) => `<b>${esc(x.name)}</b>${x.mins ? ` (${x.mins}′ in his last
-        ${x.apps === 1 ? "game" : plural(x.apps, "appearance")})` : ""}`).join(" and ")}${
+      ${who.slice(0, 2).map((x) => `<b>${esc(x.name)}</b>${
+        shareWord(x) ? ` (<b>${esc(shareWord(x))}</b>)`
+        : x.mins ? ` (${x.mins}′ in his last ${x.apps === 1 ? "game" : plural(x.apps, "appearance")})`
+        : ""}`).join(" and ")}${
       who.length > 2 ? ` and ${who.length - 2} more` : ""}`;
     /* A side can be missing seven men and none of them count as a regular --
        either they genuinely are not, or HAWK has no minutes for them, which is
@@ -968,7 +978,14 @@
         ? "none of whom HAWK has minutes for" : "none of them regulars"}`;
     };
     const ch = clause("home", m.home), ca = clause("away", m.away);
-    if (ch || ca) say.push([ch, ca].filter(Boolean).join("; ") + ".");
+    if (ch || ca) {
+      say.push([ch, ca].filter(Boolean).join("; ") + ".");
+      // said once, here, because a share printed next to a chance that ignores
+      // it is the page claiming something it has not done
+      if ([...outs("home"), ...outs("away")].some(shareWord))
+        say.push(`<i>Those shares are not in the chances above — HAWK rates the club, not
+          the eleven, so its numbers read the same whether they play or not.</i>`);
+    }
 
     // 3. what HAWK thinks happens
     const bits = [];
@@ -1017,6 +1034,28 @@
       : d < 14 ? `${d}d ago` : d < 60 ? `${Math.round(d / 7)}w ago` : `${Math.round(d / 30)}mo ago`;
   };
 
+  /* WHAT WALKS OUT WITH HIM.
+
+     The founding ask for this app was "Haaland is injured, so Arsenal have a
+     chance". The team news block has listed who is out for weeks and never
+     said how much of the side that is — and HAWK's model still does not know
+     at all: a team's expected goals is a season rating of the CLUB, so these
+     numbers are identical whether the man plays or not.
+
+     This is the honest half of the fix. It puts the size of the hole on the
+     page and leaves the model alone, because moving a calibrated rating by a
+     constant nobody has measured would be worse than the gap it closes.
+
+     Under 8% is not worth a word: a squad player with a goal in twenty is
+     noise dressed as a finding, and a number beside every name would make
+     the one that matters invisible. */
+  const SHARE_FLOOR = 0.08;
+  const shareWord = (p) => {
+    const s = p && p.share;
+    if (!s || s.goals == null || s.goals < SHARE_FLOOR) return "";
+    return `${pct(s.goals, 0)} of their goals`;
+  };
+
   function teamNews(m) {
     const box = $("#teamnews");
     if (!box) return;
@@ -1044,7 +1083,10 @@
             p.reason ? `<i>${esc(p.reason)}</i>` : doubtful(p) ? `<i>doubtful</i>` : ""}</span>
           <span class="mins">${p.mins == null ? '<em title="not in the stats file">no record</em>'
             : `${p.mins}′<em>${p.apps === 5 ? "" : ` in ${plural(p.apps, "app")}`}${
-              p.lastTs ? ` · ${ago(p.lastTs)}` : ""}</em>`}</span>
+              p.lastTs ? ` · ${ago(p.lastTs)}` : ""}</em>`}${
+            shareWord(p) ? `<b class="sh" title="His share of the goals this squad has scored in the last ${
+              (m.reliance && (m.reliance[s] || {}).days) || 150} days. HAWK's team rating does not know he is out.">${
+              esc(shareWord(p))}</b>` : ""}</span>
           <span class="back">${esc(p.back && !/doubtful/i.test(p.back) ? p.back : "")}</span>
         </div>`).join("")}</div>`;
     };

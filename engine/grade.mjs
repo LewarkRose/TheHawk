@@ -853,6 +853,10 @@ const tallyResult = (probs, ft) => {
 const PUBLISH_LINE_MIN = 40;
 const publishedLines = () =>
   Object.fromEntries(Object.entries(T.byLine || {}).filter(([, v]) => v.n >= PUBLISH_LINE_MIN));
+// the prop ladder, same bar: a line with a handful of legs says nothing about
+// shape, and shape is the only reason this record exists
+const publishedPropLines = () =>
+  Object.fromEntries(Object.entries(T.propLine || {}).filter(([, v]) => v.n >= PUBLISH_LINE_MIN));
 const PUBLISH_LEAGUE_KEY_MIN = 10;
 const publishedLeagueKeys = () => {
   const out = {};
@@ -1154,6 +1158,32 @@ for (const [id, pr] of Object.entries(state.pending)) {
       const lk = `${leg.market} · ${lineAt[1] === "o" ? "Over" : "Under"} ${lineAt[2]}`;
       tally((T.byLine ||= {})[lk] ||= { n: 0, p: 0, won: 0 }, leg.p, w);
     }
+    /* AND THE SAME LADDER FOR PLAYER PROPS, which the note above explains were
+       left out only because their ids are shaped differently: `p:home:3:shots2`
+       rather than `corners:o9.5`.
+
+       They are the family that needs it most. The team totals carry OVERDISP
+       terms; the props carry none at all, and they run 0.73 points optimistic
+       over 543,527 legs without anyone being able to say whether the level is
+       wrong or the SHAPE is. Those two want opposite fixes: a flat miss across
+       1+, 2+, 3+ is a mean error and a single shift corrects it, while an
+       alternating miss — optimistic low, pessimistic high — is the variance
+       being too narrow, and a shift would fix the common lines and break the
+       long ones.
+
+       Measured 2026-11-30 on the team markets that DO have this ladder: no
+       crossover anywhere, just a flat +1 to +2 points of Over-side pessimism.
+       That answers the question for markets that already have a dispersion
+       term and leaves it open for the ones that do not.
+
+       Only the thresholded stats. `:score`, `:booked`, `:assist` and `:soa`
+       carry no number and are single-line markets anyway, so byKey already
+       says everything a ladder could. */
+    const propAt = leg.player ? /^p:(?:home|away):\d+:([a-z]+?)(\d+)$/.exec(leg.id || "") : null;
+    if (propAt) {
+      const lk = `${leg.market} · ${propAt[2]}+`;
+      tally((T.propLine ||= {})[lk] ||= { n: 0, p: 0, won: 0 }, leg.p, w);
+    }
     // Per league, so "is HAWK better in Serie A than in La Liga" can be answered
     // from every match rather than from the handful you happened to bet on.
     if (pr.league) tally((T.byLeague ||= {})[pr.league] ||= { n: 0, p: 0, won: 0, matches: 0 }, leg.p, w);
@@ -1263,7 +1293,14 @@ for (const [id, pr] of Object.entries(state.pending)) {
   // cheaper price than a guess about what "k" meant.
   archiveRows.push({
     id, league: pr.league || null, ko: pr.kickoff, ft: f.ft,
-    probs: pr.probs ? { home: r3(pr.probs.home), draw: r3(pr.probs.draw), away: r3(pr.probs.away) } : null,
+    probs: pr.probs ? { home: r3(pr.probs.home), draw: r3(pr.probs.draw), away: r3(pr.probs.away),
+                        // carried through so the blend weight stays answerable
+                        // forever: `state.pending` is deleted the moment a match
+                        // is graded, and this file is the only thing that keeps
+                        ...(pr.probs.model ? { model: pr.probs.model } : {}),
+                        ...(pr.probs.market ? { market: pr.probs.market } : {}),
+                        ...(pr.probs.w != null ? { w: pr.probs.w } : {}),
+                        ...(pr.probs.ignored ? { ignored: true } : {}) } : null,
     expected: pr.expected ? { corners: r3(pr.expected.corners), cards: r3(pairSum(pr.expected.cards)),
                               sot: r3(pairSum(pr.expected.sot)) } : null,
     actual: { corners: pairSum(f.corners), cards: pairSum(f.cards), sot: pairSum(f.sot) },
@@ -1336,7 +1373,28 @@ for (const league of HAWK.LEAGUES) {
         tackleRates: Object.fromEntries(["home", "away"].map((side) => [side,
           ((m.players || {})[side] || []).filter((p) => p.name && p.has_data && p.x && p.x.tackles > 0)
             .map((p) => ({ name: p.name, rate: +p.x.tackles.toFixed(3) }))])),
-        probs: { home: +m.probs.home.toFixed(3), draw: +m.probs.draw.toFixed(3), away: +m.probs.away.toFixed(3) },
+        /* THE TWO HALVES OF THE BLEND, not only the number they make.
+
+           HAWK mixes its own ratings with the de-margined market at a fixed
+           0.7 market / 0.3 model, and only the mixture has ever been written
+           down — so "is 0.7 the right weight" has never been answerable, at
+           any price, because the inputs were gone by the time the result
+           arrived.
+
+           The weight has no published anchor. The one rigorous football study
+           fits a per-match weight and lands nearer 50/50; information-overlap
+           theory argues the opposite, that a model built on the same public
+           feeds the book has already priced should defer MORE. The sign is
+           genuinely open, and this is the cheapest possible way to settle it:
+           six numbers a match, and in a few months every weight from 0 to 1
+           can be scored retrospectively without re-running anything.
+
+           Recording only. Nothing here changes a price. */
+        probs: { home: +m.probs.home.toFixed(3), draw: +m.probs.draw.toFixed(3), away: +m.probs.away.toFixed(3),
+                 ...(m.probs.model ? { model: [r3(m.probs.model.home), r3(m.probs.model.draw), r3(m.probs.model.away)] } : {}),
+                 ...(m.probs.market ? { market: [r3(m.probs.market.home), r3(m.probs.market.draw), r3(m.probs.market.away)] } : {}),
+                 ...(m.probs.mix && m.probs.mix.market != null ? { w: r3(m.probs.mix.market) } : {}),
+                 ...(m.probs.mix && m.probs.mix.ignored ? { ignored: true } : {}) },
         ...(builders.length ? { builders } : {}),
       };
       predicted++;
@@ -1455,7 +1513,7 @@ await writeFile(path.join(ROOT, "data", "graded.json"), JSON.stringify({
   archive: { months: arch.months, rows: arch.rows, refused: arch.refused,
              at: "data/grading/archive/<month>.jsonl" },
   result: T.result || newResult(), drawBands: T.drawBands || newDrawBands(),
-  byLine: publishedLines(), weeks: T.weeks || {},
+  byLine: publishedLines(), propLine: publishedPropLines(), weeks: T.weeks || {},
   // HAWK's Brier against the closing line's, on the same legs. `hawk` lower than
   // `market` means HAWK forecast that market better than the price did.
   clv: T.clv || {}, clvLeague: T.clvLeague || {}, demargin: T.demargin || newDemargin(), ev: T.ev || newEv(),

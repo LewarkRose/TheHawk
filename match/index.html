@@ -512,10 +512,18 @@
       if (pen < 1) return "r";
       return (l.games ? l.hits / l.games : 0) >= 0.7 ? "g" : "a";
     };
-    const formWhy = (l) => {
+    /* The UNIT is a parameter, not a patch on the finished sentence.
+
+       This took `formWhy(l).replace("games.", unit + ".")` at the call site,
+       and the sentence it builds ends "...of his last 10." — there is no
+       "games." in it, so the replace matched nothing and silently dropped the
+       distinction the old title carried. A cameo and a start are not the same
+       evidence, which is exactly why `basis` exists. Found 2026-12-01 in the
+       match-page audit; the bug was mine, from this morning. */
+    const formWhy = (l, unit) => {
       const H = window.HAWK || {};
       const z = typeof H.formZ === "function" ? H.formZ(l) : null;
-      const base = `Hit in ${l.hits} of his last ${l.games}.`;
+      const base = `Hit in ${l.hits} of his last ${l.games}${unit ? ` ${unit}` : ""}.`;
       if (z == null) return `${base} Too few games to weigh against HAWK's ${pct(l.p, 0)}.`;
       if (z < (H.FORM_HARD_Z ?? -3)) return `${base} Far below the ${pct(l.p, 0)} HAWK gives him — the builder marks this leg down hardest.`;
       if (z < (H.FORM_SOFT_Z ?? -2)) return `${base} Below the ${pct(l.p, 0)} HAWK gives him by more than chance explains — the builder marks it down.`;
@@ -532,7 +540,7 @@
         ? `L5 ${h5}/${r5.length} · L${l.games} ${l.hits}/${l.games}`
         : `L${l.games} ${l.hits}/${l.games}`;
       return ` <span class="hr ${tone}" data-hist="${esc(l.id)}" role="button" tabindex="0"
-        title="${esc(formWhy(l).replace("games.", unit + "."))} Click for the games behind it.">${text}</span>`;
+        title="${esc(formWhy(l, unit))} Click for the games behind it.">${text}</span>`;
     };
 
     const row = (l) => {
@@ -777,7 +785,7 @@
 
     const chip = (l) => {
       if (!l.recent || !l.recent.length || !(l.games >= 3)) return `<span class="hr low">no record</span>`;
-      return `<span class="hr ${formTone(l)}" title="${esc(formWhy(l))}">${l.hits}/${l.games}</span>`;
+      return `<span class="hr ${formTone(l)}" title="${esc(formWhy(l, l.basis === "starts" ? "starts" : "games"))}">${l.hits}/${l.games}</span>`;
     };
 
     pcardOpen(leg.player, `
@@ -2745,14 +2753,12 @@
     abPlan();
   }
 
-  /* What a ticket returns per euro at the price HAWK expects Bet365 to show.
-     The engine's own rule: chance × price, with the chance counted as at most
-     a little over what the price itself implies, so "worth it" never rests on
-     HAWK simply out-guessing the market. */
-  const abWorth = (t) => {
-    const x = (t && (t.b365 || t.price)) || 0;
-    return x && t.p ? t.p * x * (t.check || 1) : 0;
-  };
+  /* `abWorth` lived here — chance × price with the `check` haircut, the
+     engine's own worth rule. It has no caller: the options row below it and
+     the verdict panel both moved to `abCut` so a chip could not carry a tick
+     over a panel reading bad, and this was left behind. Removed 2026-12-01 in
+     the match-page audit. engine.js keeps the same rule as `worthOf`, which is
+     what actually ranks the builds. */
 
   function abRow() {
     const box = $("#abOpts");

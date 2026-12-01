@@ -1519,6 +1519,15 @@
       (m.derbyFactor || 1).toFixed(2)}×</b></span>`);
     bits.push(`<span class="bit"><i>💷</i>${esc(S.book)} read <b>${
       new Date().toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</b></span>`);
+    /* Bet365 never prices a player prop in this feed, so every prop price on
+       the page comes from other books — and until now the page could not say
+       how many, or whether any had been found at all. m.refSource is the
+       engine's own record of it, computed since v1 and published from
+       2026-12-01. Left out entirely when no player prices were found, rather
+       than shown as zero: on a match with no player legs it is not news. */
+    const rs = m.refSource;
+    if (rs && rs.legs) bits.push(`<span class="bit"><i>🏷</i>${rs.legs} player price${
+      rs.legs === 1 ? "" : "s"}${rs.tuned ? ` · <b>${rs.tuned}</b> calibrated` : ""}</span>`);
 
     /* The facts are rebuilt on every read; the BUTTONS are not. Refresh
        calls this again, and writing innerHTML over the whole strip destroyed
@@ -2940,7 +2949,15 @@
        this makes that true — Enter on a span fires no click of its own. The
        pin on a ticket leg is a real <button> and needs none of this. */
     const kp = e.target.closest && e.target.closest(".slip [data-keep]");
-    if (kp) { e.preventDefault(); e.stopPropagation(); abToggleKeep(kp.dataset.keep); }
+    if (kp) { e.preventDefault(); e.stopPropagation(); abToggleKeep(kp.dataset.keep); return; }
+    /* The pitch markers and the bench chips open a player's card on click, and
+       on click only: both are plain divs and spans with data-lp, so the whole
+       of the lineups block was mouse-only. They carry role="button" and a
+       tabindex from hawk-lineups.js now, which promises the keyboard they
+       work; this is the half that makes it true. Same pattern, and the same
+       reason, as the slip pin above. Found 2026-12-01 by audit. */
+    const lp = e.target.closest && e.target.closest("[data-lp][data-name]");
+    if (lp) { e.preventDefault(); e.stopPropagation(); playerCardAt(lp.dataset.lp, lp.dataset.name); }
   });
 
   document.addEventListener("click", (e) => {

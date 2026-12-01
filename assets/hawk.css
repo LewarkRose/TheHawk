@@ -793,39 +793,31 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
    It is the summary of a fold that spends most of its life shut, which makes
    it the one place that text is worth anything. Shown like every other fold's.
    Found 2026-12-01 by audit. */
-/* boxed settings, v1's rounded fields with a tiny label above the value */
-.rbuild .set{gap:9px}
-.rbuild .set label{margin-bottom:0}
-.rbuild .set select,.rbuild .set input[type=number]{border-radius:11px;background:none;
-  box-shadow:inset 0 0 0 1px var(--rule-2);padding:9px 11px;font-size:13px}
-.rbuild .set .hint{display:none}
-.rbuild .set .chk{padding-top:0}
-/* the two rule cards at the foot, with their switches */
-.rbuild .sw{gap:8px;margin-top:10px}
-.rbuild .sw button{border-radius:11px;padding:10px 11px;min-width:0;width:100%;
-  box-shadow:inset 0 0 0 1px var(--rule-2)}
-.rbuild .sw button b{font:600 11.5px/1.3 var(--sans);letter-spacing:0;
-  text-transform:none;color:var(--navy-hi)}
-.rbuild .sw button span{margin-top:4px;font-size:10px;line-height:1.45}
-.rbuild .sw button[aria-pressed="true"]{box-shadow:inset 0 0 0 1px rgba(141,162,232,.6)}
-.rbuild .sw button[aria-pressed="true"] b{color:#c3cdf7}
+/* `.rbuild .set`, `.rbuild .sw` and `.rbuild .chk` were here — thirteen rules
+   styling a settings form the rail does not have. The build panel is made of
+   `.cwrap`, `.tog` and `.sw2`; no `set`, `sw` or `chk` class appears inside
+   `.rbuild` on any page. They styled v1's builder-page controls and have
+   matched nothing since c11efe0. Removed 2026-12-01 by audit.
+
+   `.sw2` is three characters away, does exist, and holds the two settling-rule
+   switches. It is deliberately untouched — the whole reason `.sw` could sit
+   here unnoticed is that it reads like the thing beside it.
+
+   So are the UNSCOPED `.set` and `.sw` rules further down this file: acca,
+   live and vault all use those, and only the `.rbuild `-prefixed copies —
+   sixteen rules across three places, including a media query — matched
+   nothing. */
 /* the preset prices as pills */
 .rbuild .opts button,.rbuild .aim{border-radius:999px}
 .rbuild .fold.bare{border-bottom:0;padding-bottom:0}
 .rbuild .fold > summary .lede{margin-bottom:0}
 .rbuild .fold[open] > summary .lede{margin-bottom:clamp(14px,1.8vw,20px)}
 .rbuild .lede h3{font-size:clamp(14px,1.4vw,16px)}
-.rbuild .set{grid-template-columns:1fr;gap:16px}
-.rbuild .sw button{min-width:0;width:100%}
 /* the grid already sizes them; the old flex basis forced two per row */
 .rbuild .opts{gap:6px}
 .rbuild .note{font-size:11.5px}
 .rbuild .built li{grid-template-columns:18px minmax(0,1fr);row-gap:4px}
 .rbuild .built li b{grid-column:2;text-align:left}
-@media (max-width:920px){
-  .rbuild .set{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
-}
-
 /* A fold that lives INSIDE a column rather than being a band across the
    page: no section padding of its own, and a rule under it to separate it
    from the markets below. */

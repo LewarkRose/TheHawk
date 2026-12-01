@@ -216,7 +216,7 @@
           + (!subP && r && r.off ? ` ↓${r.off}` : "") + (inBet(who.name) ? " 🎟" : "");
         return `<div class="pm ${side}${subP ? " subon" : ""}${!subP && r && r.off ? " gone" : ""}`
           + `${rw && (rw.goals || rw.assists) ? " star" : ""}${inBet(who.name) ? " mine" : ""}" ${at}
-            data-lp="${side}" data-name="${esc(who.name)}"
+            role="button" tabindex="0" data-lp="${side}" data-name="${esc(who.name)}"
             title="${esc(who.name)}${subP ? ` — on for ${esc(p.name)} (${esc(r.off)})` : ""}${inBet(who.name) ? " — in your bet" : ""}">
           ${shirtHTML(who)}<div class="nm">${esc(who.short || who.name.split(" ").slice(-1)[0])}</div>
           ${tag.trim() ? `<div class="tg">${tag.trim()}</div>` : ""}</div>`;
@@ -227,7 +227,7 @@
       // hasn't played in the team's last 5: new signing, back from injury — or
       // a lineup mistake, which is worth knowing before you build on him
       const fresh = p.teamMins === 0 && p.has_data;
-      return `<div class="pm ${side}" ${at} data-lp="${side}" data-name="${esc(p.name)}"
+      return `<div class="pm ${side}" ${at} role="button" tabindex="0" data-lp="${side}" data-name="${esc(p.name)}"
           title="${esc(p.name)}${p.doubtful ? " — doubtful" : ""}${!p.has_data ? " — no recent data (new or young player)" : ""}${
           fresh ? ` — hasn't played in ${esc(side === "home" ? m.home : m.away)}'s last 5 games` : ""}">
         ${shirtHTML(p)}<div class="nm">${p.doubtful ? "❓" : ""}${fresh ? "🆕" : ""}${
@@ -238,7 +238,7 @@
     const bench = (side) => (m.players[side] || []).filter((p) => p.status === "Substitute")
       .map((p) => {
         const r = live ? liveRec(by, side, p.name) : null, on = r && r.on;
-        return `<span class="lu-chip${on ? " on" : ""}" data-lp="${side}" data-name="${esc(p.name)}"
+        return `<span class="lu-chip${on ? " on" : ""}" role="button" tabindex="0" data-lp="${side}" data-name="${esc(p.name)}"
           ${on ? ` title="On for ${esc(r.for || "?")} (${esc(r.on)})"` : ""}>${
           p.num ? `<b>${esc(p.num)}</b> ` : ""}${esc(p.short || p.name)}${on ? ` ↑${esc(r.on)}` : ""}</span>`;
       }).join("") || `<span class="lu-none">—</span>`;

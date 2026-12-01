@@ -2644,7 +2644,16 @@
     }
     return chosen;
   }
-  // known: legs in markets you've already found on Bet365 in this league (from builders you checked or logged).
+  /* known: legs in markets you've already found on Bet365 in this league (from
+     builders you checked or logged).
+
+     NO PAGE SUPPLIES IT, and none can: the set was filled by markOnBet365() on
+     v1's builder page, which went in c11efe0, and nothing has written the store
+     since. `body.typed` on buildOptions is the same story. Both default to an
+     empty Set, which is the same behaviour as never having been asked for, so
+     this costs nothing today — it is noted because reading the signature
+     suggests the page is choosing not to pass them, and the truth is there is
+     nothing left to pass. Audited 2026-12-01. */
   const SAFE_STEP = Math.log(1.35), SAFE_P = 0.72;
   // COHERENCE. A leg whose chance FALLS once the legs above it land is betting
   // against the ticket it is being added to. "Over 2.5 Goals" and "Both Teams
@@ -2965,6 +2974,11 @@
           if (!(leg.refPrice > 1.01) || !(leg.refBooks >= 2) || !(leg.p > 0)) continue;
           const pm = Math.min(0.97, PROP_MARGIN / leg.refPrice), p2 = blend(leg.p, pm, PROP_MARKET_WEIGHT);
           if (!(p2 > 0.001 && p2 < 0.999)) continue;
+          // pModel is this leg's chance BEFORE the prop market moved it. Both
+          // halves are kept and both are published (legJSON spreads every field
+          // but `arr`), because PROP_MARKET_WEIGHT is a fixed 0.6 that nothing
+          // has ever measured — and the board grades `pRaw`, which is from
+          // before this point, so the tuned number left no trace at all.
           leg.pModel = leg.p; leg.adj = (leg.adj || 1) * (p2 / leg.p); leg.p = p2; leg.fair = 1 / p2;
           tuned++;
         }
@@ -3206,6 +3220,14 @@
         g90: p.g90, c90: p.c90, x: p.x, sv90: p.sv90, minutes: p.minutes, has_data: p.has_data, recent: p.recent,
         recent_starts: p.recent_starts, field: p.field, num: p.num, short: p.short, teamMins: p.teamMins }))])),
       warnings: an.warnings, value: { book: PRICE_BOOK, legs: value }, sims: sim.n, missing: missingWithMinutes(an),
+      /* WHERE THE PLAYER PRICES ON THIS MATCH CAME FROM. an.refFile and
+         an.refEvent were both computed and then dropped on the floor: nothing
+         published them and nothing read them, so a page showing an estimated
+         prop price could not say whether it rested on four bookmakers or on
+         nothing at all. That distinction is the whole caveat on a prop leg —
+         see hawk-prop-prices-are-estimates. Found 2026-12-01 by audit. */
+      refSource: an.refFile || an.refEvent
+        ? { ...(an.refFile || {}), ...(an.refEvent ? { event: an.refEvent } : {}) } : null,
       upset: upsetRadar(an, M, squads, sim.exp), tie: tieInfo(an),
     };
   }

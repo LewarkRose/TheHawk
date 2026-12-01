@@ -524,7 +524,10 @@
         angle: `HAWK: ${pct(pt.p, 1)} · fair ${odds(pt.fair)}`,
         odds: +((A.partPrice(pt) || pt.fair) || 1).toFixed(2),
         type: "acca", league: pt.league || "",
-        subSelections: pt.legs.map((l) => ({ label: l.label, odds: +((l.bookPrice || l.fair) || 1).toFixed(2) })),
+        // est: true where the number is HAWK's own fair price, not Bet365's —
+        // see the note on the same line in match/index.html.
+        subSelections: pt.legs.map((l) => ({ label: l.label, odds: +((l.bookPrice || l.fair) || 1).toFixed(2),
+                                             ...(l.bookPrice > 1 ? {} : { est: true }) })),
         hawk: A.hawkPart(pt),
       })),
       stake: a.stake, odds: price, potentialReturn: a.stake * price, status: "PENDING",

@@ -643,7 +643,15 @@
         selection: sel,
         angle: `HAWK: ${p > 0 ? pct(p, p < 0.1 ? 1 : 0) : "—"} · fair ${odds(p > 0 ? 1 / p : 0)}`,
         odds: +price.toFixed(2), type: "builder", league: m.league || "",
-        subSelections: picked.map((l) => ({ label: l.label, odds: +((l.bookPrice || l.fair) || 1).toFixed(2) })),
+        /* `est: true` MARKS A NUMBER WE INVENTED. This is HAWK's own fair
+           price whenever Bet365 doesn't publish one — which for a player prop
+           is always — and without the flag it reads back as the book's price
+           for that leg. It already did: the v1 prop-book harvest matched 220 of
+           these and learnt "no margin" from all 220. Nothing reads
+           subSelections today; the flag is here so that when something does, it
+           can tell the two apart. */
+        subSelections: picked.map((l) => ({ label: l.label, odds: +((l.bookPrice || l.fair) || 1).toFixed(2),
+                                            ...(l.bookPrice > 1 ? {} : { est: true }) })),
         // the same shape the acca stores, so the settler reads both alike
         hawk: A.hawkPart(A.makePart(m, picked, p || 0)),
       }],

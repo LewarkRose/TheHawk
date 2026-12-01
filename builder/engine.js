@@ -2269,8 +2269,34 @@
   let aim = null;
   function setAim(a) { aim = a && typeof a === "object"
     ? { c: Number.isFinite(+a.c) ? +a.c : 0, cl: Number.isFinite(+a.cl) ? +a.cl : 0, gl: Number.isFinite(+a.gl) ? +a.gl : 0 } : null; }
-  // n legs, of which `guessed` are ones HAWK had to price itself: Bet365 cuts
-  // those harder, so they get their own term.
+  /* n legs, of which `guessed` are ones HAWK had to price itself.
+
+     THE 27% PROP SURCHARGE IS NOT THERE. v1 fitted gl = -0.321 — "each leg
+     Bet365 doesn't publish a price for costs about 27% of the ticket's value" —
+     by ridge regression on FIFTEEN typed prices, with leg count and guessed-leg
+     count as collinear predictors, and its own comment says the fit "put nearly
+     the whole builder cut here rather than on leg count". That is the same
+     confound that made props look 9 points dearer on the graded board until
+     leg count was held still.
+
+     Re-fitted 2026-12-01 on 632 real typed Bet365 builder prices from the bet
+     log — every ticket logged from the match page carries the price you typed
+     plus the legs HAWK priced it from, so b365Raw can be rebuilt leg by leg and
+     compared with what was actually struck:
+
+         log(real / raw), all 632:      +0.0006  (se 0.0052, t +0.11)
+         cl, per leg:                   +0.0013  (se 0.0015, t +0.86)
+         gl, per guessed prop leg:      -0.0089  (se 0.0068, t -1.30)
+
+     So the whole correction is zero to within a fifth of a percent, the per-leg
+     cut is zero, and a guessed prop costs -0.9% — thirty times smaller than the
+     prior, and inside noise. By guessed-prop count the pattern isn't monotone
+     either (0: +0.3%, 2: -0.1%, 5: +3.9%).
+
+     aim therefore stays null and aimOf returns 1. That is now a measurement, not
+     a gap: supplying the v1 priors would charge a 27% cut that 632 prices say
+     the book does not charge, and it would do it hardest on exactly the legs
+     the builder is for. Pairs with the 435-builder check at priceOf below. */
   const aimOf = (n, guessed = 0) => (aim ? Math.exp(aim.c + aim.cl * n + (aim.gl || 0) * guessed) : 1);
   // The 27% is what Bet365 charges for a PLAYER PROP — that is what it was
   // measured on. A corners or cards line our feed happens not to carry is still
@@ -2397,12 +2423,33 @@
   // their own (player props) are assumed to carry its usual builder margin on
   // props (~7%), so they're used when the priced legs are worse than that.
   const UNPRICED_EDGE = -0.07;
-  // Bet365's prices for player props, learnt from the ones you type in (no
-  // free feed has them): per kind of leg ("tackles1" = 1+ tackles), how much
-  // more (or less) sure Bet365 is than HAWK, in log-odds. The builder works
-  // it out from your prices and hands it over with setPropBook().
+  /* Bet365's prices for player props: per kind of leg ("tackles1" = 1+ tackles),
+     how much more (or less) sure Bet365 is than HAWK, in log-odds.
+
+     DORMANT, ON PURPOSE, AND NOT AN OVERSIGHT — setPropBook() has no caller and
+     should not have one built on today's data. Two separate reasons, both
+     measured 2026-12-01:
+
+     1. The v1 page that called this learnt the book from prices typed into a
+        checker it owned, and that page went with v1 (c11efe0). It also harvested
+        the Vault's logged slips, which is the part that looks free — and it is
+        circular. `subSelections` is written by this app, not copied off a
+        bookmaker: for a prop leg it stores `bookPrice || fair`, and a prop never
+        has a bookPrice. Checked across the 737 logged tickets: 220 prop prices
+        matched a HAWK leg and ALL 220 equal 1/p to the cent. A harvest would
+        learn d = 0 everywhere, i.e. "Bet365 prices props at HAWK's fair odds,
+        no margin" — strictly worse than charging nothing at all. The writers now
+        mark those rows `est: true` so this can't be mistaken for data again.
+
+     2. There is nothing left for it to correct. See aimOf below: on 632 real
+        typed Bet365 builder prices the raw estimate is level and a guessed prop
+        leg costs -0.9% (t -1.3), not the -27% v1 fitted from fifteen.
+
+     Kept, rather than deleted, because the supply point is the cheap half: a
+     real source of Bet365 prop prices (prices typed per leg, or a slip imported
+     from the book rather than written by us) feeds it the day it exists. */
   let propBook = {}, refRatio = {};
-  // refRatio[kind]: Bet365's price ÷ Unibet's, in logs, learnt from your builder prices.
+  // refRatio[kind]: Bet365's price ÷ Unibet's, in logs. Same dormancy, same reason.
   function setPropBook(book, ratios) { propBook = book && typeof book === "object" ? book : {}; refRatio = ratios && typeof ratios === "object" ? ratios : {}; }
   // Bet365 against Unibet on the markets both price (1X2, goals, BTTS, corners): measured on 307 prices
   // across 25 top-5-league games (Sept 2026), Bet365 paid 1.2% more on average (typically within ±4%).

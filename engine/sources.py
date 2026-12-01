@@ -1394,6 +1394,12 @@ def pl_props(league, event_id, key):
             for out in market.get("outcomes", []):
                 player = out.get("description") or market.get("description") or ""
                 name = str(out.get("name") or "")
+                # A "No" side is not a price for the leg, whatever the market.
+                # This used to sit in the elif below, so it only ever ran for
+                # the un-lined markets; the lined ones reach it now too, and
+                # none of their names ("Over 1.5", "2+ Shots") contain it.
+                if "no" in name.lower().split() or name.lower().startswith("no "):
+                    continue
                 need = 1
                 if stat in ("sot", "shots", "tackles", "saves", "assist"):
                     m = _PL_PLUS.search(name)
@@ -1402,14 +1408,33 @@ def pl_props(league, event_id, key):
                         need = int(m.group(1))
                     elif point is not None and "over" in name.lower():
                         need = int(float(point) + 0.5)
+                    elif stat == "assist" and point is None:
+                        # A plain "to assist" market carries no line at all: it IS
+                        # 1+. The `point is None` matters: the first cut of this
+                        # fix left it out, and an "Under 0.5" outcome then reached
+                        # here and was stored as a 1+ price - 1.33 and 3.40 for the
+                        # same player, median 2.37, a number neither book quoted.
+                        need = 1
                     else:
                         continue
-                elif "no" in name.lower().split() or name.lower().startswith("no "):
-                    continue
+                    # HAWK HAS ONE ASSIST LEG AND IT IS UNNUMBERED. Its id is
+                    # `<pid>:assist`, which propKey reads as "assist", while
+                    # this built "assist1" because the key appends the line for
+                    # every stat in the list above. engine.js matches on
+                    # `r.key === k`, so not one assist price PropLine publishes
+                    # has ever reached a leg. Kambi's own assist rows were fine
+                    # ("assist", no number); only this source's.
+                    #
+                    # Assist stays in the list so a 2+ line is still RECOGNISED
+                    # - and then dropped, because there is no leg for it. Taking
+                    # assist out of the list instead would have keyed a 2+ price
+                    # as 1+, which is worse than the bug. Found 2026-12-01.
+                    if stat == "assist" and need != 1:
+                        continue
                 dec = _american_to_decimal(out.get("price"))
                 if not player or not dec or dec <= 1.01:
                     continue
-                leg = f"{stat}{need if stat not in ('score', 'soa', 'booked') else ''}"
+                leg = f"{stat}{need if stat not in ('score', 'soa', 'booked', 'assist') else ''}"
                 prices.setdefault((leg, player.strip()), []).append(dec)
     rows = []
     for (leg, player), vals in prices.items():

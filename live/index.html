@@ -306,8 +306,23 @@
              + `${edge >= 0 ? "+" : ""}${(100 * edge).toFixed(1)}% at ${odds(price)} · score ${d.score[0]}–${d.score[1]}`,
         odds: price, type: "live", league: S.league || "",
         subSelections: [{ label: r.label, odds: +price.toFixed(2) }],
+        /* `kickoff: null` — and four things downstream read it as a date.
+           The pre-match object has had it all along: matchJSON publishes
+           an ISO string, and S.m is already fetched and kept on this page.
+
+           What null cost: the Vault's `recent` test is "kicked off inside a
+           fortnight", and with no kickoff it is false forever, so a bet placed
+           in-play never got its closing price recorded (needsClose), never got
+           per-leg marks written (needsMarks), and could never be re-judged
+           after an early settle (wantsSettle). All three quietly skipped every
+           live bet ever logged. `due` went the other way and read true from the
+           moment of logging, which is harmless only because the settler checks
+           whether the match has actually finished.
+
+           Found 2026-12-01 by audit. Existing live bets keep their null; this
+           fixes the ones logged from here on. */
         hawk: { game: String(S.id), league: S.league || "", home: d.home, away: d.away,
-                kickoff: null, p, homeCrest: d.homeCrest || null, awayCrest: d.awayCrest || null,
+                kickoff: (S.m && S.m.kickoff) || null, p, homeCrest: d.homeCrest || null, awayCrest: d.awayCrest || null,
                 live: true, takenAt: d.clock || null, takenScore: [d.score[0], d.score[1]],
                 legs: [{ id, label: r.label, market: r.market || null, p, pRaw: p,
                          player: null, side: null, bookPrice: price, refPrice: null, refBooks: null }] },
@@ -756,8 +771,15 @@
     const live = games.filter((g) => g.status === 3);
     const soon = games.filter((g) => {
       if (g.status !== 2) return false;
-      const t = Date.parse(g.kickoff || 0) || 0;
-      return t && t - Date.now() <= 3600e3;
+      /* NOT `Date.parse(g.kickoff || 0) || 0`. Date.parse(0) reads the STRING
+         "0", which V8 dates to 1 Jan 2000 — truthy, so the `|| 0` never fired
+         and a fixture with no kick-off time came out 26 years in the past.
+         `t - Date.now() <= 3600e3` is then wildly true, so every TBC match was
+         counted as "kicking off within the hour". hawk-alerts.js hit the same
+         trap and documented it at koAt; these are the two places where the
+         wrong answer is visible rather than merely early in a sort. */
+      const t = Date.parse(g.kickoff || "");
+      return Number.isFinite(t) && t - Date.now() <= 3600e3;
     }).sort((a, b) => Date.parse(a.kickoff || 0) - Date.parse(b.kickoff || 0));
 
     $("#said").textContent = live.length

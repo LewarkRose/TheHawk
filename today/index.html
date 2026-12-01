@@ -437,7 +437,18 @@
     $("#tag").innerHTML = `<span class="dot off"></span>HAWK`;
     $("#said").textContent = "The model didn't load, so today's card can't be read.";
     $("#card").innerHTML = `<div class="m wide"><div class="skel">Unavailable.</div></div>`;
-    paintMoney({ pending: vault().filter((b) => b.status === "PENDING"), atRisk: 0, liveN: 0, todayN: 0 });
+    /* THE ONE PATH WHERE THE MONEY MATTERS MOST, and it was the path that
+       showed least of it. The card cannot be read without the engine — the
+       bankroll can: moneyStrip() reads localStorage and nothing else, and it
+       was simply not called here, so the hero strip stayed hidden exactly when
+       the rest of the page had nothing in it.
+
+       `atRisk: 0` was also a flat untruth with pending tickets on screen below
+       it. It is the same sum paintRunning() makes, and it needs no engine
+       either. Found 2026-12-01 by audit. */
+    const pending = vault().filter((b) => b.status === "PENDING");
+    paintMoney({ pending, atRisk: pending.reduce((a, b) => a + (+b.stake || 0), 0), liveN: 0, todayN: 0 });
+    moneyStrip();
   }
 })();
 </script>

@@ -307,6 +307,17 @@
         moving = true;
       }
     }
+    /* WHERE EACH TEAM SAT IN *THIS* LIST BEFORE THE LIVE SCORES WERE FOLDED
+       IN. The arrow used to be `r.pos - pos`, and r.pos is the feed's position
+       in the WHOLE competition while pos is the index in whatever is being
+       drawn. In "By group" the rows are filtered to one group, so a team lying
+       7th overall and 1st in its group showed ▲6 with nothing having moved —
+       every group table was full of arrows on a quiet afternoon.
+
+       Taken from the row order as it arrives, which is the feed's order for
+       this exact set, so it is right in both views and needs no r.pos at all.
+       Found 2026-12-01 by audit. */
+    const was = new Map(rows.map((r, i) => [r, i + 1]));
     if (moving) rows.sort((a, b) => b.pts - a.pts || (b.gf - b.ga) - (a.gf - a.ga) || b.gf - a.gf);
 
     /* The match feed and the standings feed are both 365Scores and today they
@@ -316,7 +327,7 @@
     const hlKeys = hl.map(key);
     const isHl = (name) => hlKeys.includes(key(name));
     const body = rows.map((r, i) => {
-      const pos = i + 1, move = moving ? r.pos - pos : 0;
+      const pos = i + 1, move = moving ? (was.get(r) || pos) - pos : 0;
       const dest = r.dest && t.dest[r.dest];
       const gd = r.gf - r.ga, gpg = r.p ? (r.gf + r.ga) / r.p : 0;
       const hot = gpg >= 3.5;

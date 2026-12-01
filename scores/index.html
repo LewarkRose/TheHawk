@@ -106,8 +106,11 @@
   const band = (g) => {
     if (g.status === 3) return "live";
     if (g.status === 4) return "done";
-    const t = Date.parse(g.kickoff || 0) || 0;
-    return t && t - Date.now() <= 3600e3 ? "soon" : "next";
+    // See the note in live/index.html: Date.parse(0) parses the string "0" as
+    // 1 Jan 2000, so `|| 0` never fired and a TBC fixture filed under "Next
+    // hour" instead of "Later".
+    const t = Date.parse(g.kickoff || "");
+    return Number.isFinite(t) && t - Date.now() <= 3600e3 ? "soon" : "next";
   };
   const BANDS = [["all", "All"], ["live", "Live"], ["soon", "Next hour"],
                  ["next", "Later"], ["done", "Finished"]];

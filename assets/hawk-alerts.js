@@ -584,8 +584,12 @@
     goalOff: [[196, 0, 1.88, "sine", 0.109, 0.84], [541, 0, 1.38, "sine", 0.066, 0.84],
               [1058, 0, 0.88, "sine", 0.036, 0.84], [1744, 0, 0.56, "sine", 0.018, 0.84],
               [2500, 0, 0.02, "noise", 0.051]],
-    won:     [[523, 0, 0.4, "triangle", 0.2], [659, 0.1, 0.45, "triangle", 0.2],
-              [784, 0.2, 0.5, "triangle", 0.2], [1047, 0.3, 0.9, "triangle", 0.18]],
+    /* `won` WAS HERE TOO, as a four-note triangle arpeggio, and it has never
+       once been heard: the brass fanfare further down declares the same key in
+       the same object literal, and the last one wins. Deleted rather than
+       renamed, because nothing chooses between them — `won` is also the
+       fallback voice at beep(), so this was the sound of every unmapped alert
+       as well. Found 2026-12-01 by audit. */
     landed:  [[784, 0, 0.4, "triangle", 0.2], [1047, 0.09, 0.55, "triangle", 0.16]],
     lost:    [[392, 0, 0.5, "triangle", 0.2], [294, 0.18, 0.8, "triangle", 0.18]],
     /* Three voices need more than a list of notes can say, so they are

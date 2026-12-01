@@ -27,8 +27,21 @@
 
   /* What HAWK has LEARNED about prices, as opposed to what you bet. It only
      ever grows, so a diff never carries it — the whole point of a diff is
-     that it stays small enough for a messaging app. */
-  const SYNC_LEARN = ["hawk.b365prices", "hawk.propPrices", "hawk.notOn365", "hawk.onBet365"];
+     that it stays small enough for a messaging app.
+
+     EMPTY SINCE 2026-12-01, and empty is the honest state. The four keys that
+     were here — hawk.b365prices, hawk.propPrices, hawk.notOn365, hawk.onBet365
+     — were written by v1's builder page, which went in c11efe0. Nothing in the
+     repo has written any of them since, so `load(k, null)` returned null every
+     time and a "full" sync has been carrying `learn: {}` for over a month
+     while this list claimed otherwise.
+
+     Refilling it is a decision, not a repair. v2 does keep things worth
+     carrying — the settling rules (hawk.ep, hawk.subOn), which the Vault
+     settles bets by, and the build settings — but those are PREFERENCES, not
+     a growing record: syncing them means one device silently overwriting the
+     other's, and the merge rule for that does not exist yet. */
+  const SYNC_LEARN = [];
   const MARK_KEY = "hawk.syncMark";
   const LOG_KEY = "hawk_bankroll_log";
   const REMOVED_KEY = "hawk_removed";

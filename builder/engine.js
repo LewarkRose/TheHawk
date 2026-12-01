@@ -179,9 +179,28 @@
   //       counter that no longer exists.
   //       Player to be Booked is deliberately NOT here: it settles from the card
   //       events per player, never from the team totals, so it was never wrong.
+  /* BUMPED 2026-12-01 for the card markets, because what a card leg SETTLES AS
+     changed underneath them.
+
+     hawk-settle.js counted a match with no card data as a 0-0 booking match, so
+     in every thin-feed competition each Over lost and each Under won. Coupe de
+     France Total Cards Over read said 39.8% / landed 17.9% across 112 legs,
+     while corners in the same matches sat at 40.4% / 40.5%. Those records are
+     not a measurement of HAWK, they are a measurement of the bug, and
+     learnShifts fits corrections to them.
+
+     This is the case the comment below describes as justified: the derby factor
+     was deliberately NOT bumped because it repriced under 2% of card legs, and
+     the previous reset was justified by 14%. Here the affected share is every
+     card leg in every competition whose feed is thin — and the direction is
+     known and large. A stale correction standing on invented zeros would
+     outlive the bug by as many legs again.
+
+     Player to be Booked is NOT bumped: a booking leg settles off that player's
+     own card row, which the same fix did not touch. */
   const MODEL_VERSION = { "Player Tackles": 3, "Player Offsides": 2,
-                          "Total Cards · Over": 2, "Total Cards · Under": 2,
-                          "Team Cards · Over": 2, "Team Cards · Under": 2 };
+                          "Total Cards · Over": 3, "Total Cards · Under": 3,
+                          "Team Cards · Over": 3, "Team Cards · Under": 3 };
   // ---------------------------------------------------------------------------
   // Derbies
   // ---------------------------------------------------------------------------

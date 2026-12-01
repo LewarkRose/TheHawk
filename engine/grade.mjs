@@ -224,7 +224,17 @@ const newCell = () => ({ n: 0, p: 0, won: 0, stake: 0, back: 0 });
    against vault.p, never against the record's `p`, or you are reading a win
    count from one window against a chance total from a longer one. That is the
    mistake byLeague already made once. */
-const newBuilders = () => ({
+/* `stake` and `back` were NOT in here, and they are created lazily with
+   `B.stake = (B.stake || 0) + 1`. Object.assign(B, newBuilders()) only
+   overwrites keys the source HAS — so every BUILDER_VERSION bump restarted
+   n, won, p, byLegs and byOpen while those two kept counting, and the
+   "back per 1 staked" headline silently mixed two different builders.
+
+   Published proof, found 2026-12-01 by audit: tickets.n was 11,555 against
+   tickets.stake 12,849. `stake` can only increment in the same iteration as
+   `B.n++`, so stake > n is arithmetically impossible inside one era — the
+   extra ~1,294 were v1 tickets. Declaring them here makes the reset total. */
+const newBuilders = () => ({ stake: 0, back: 0,
   ver: BUILDER_VERSION, n: 0, won: 0, p: 0, matches: 0, skipped: 0, clamped: 0,
   vault: { n: 0, won: 0, p: 0, byLegs: {} },
   byLegs: {}, byOpen: {}, byFocus: {},
@@ -340,7 +350,23 @@ const newUpsetNet = () => NET_BANDS.map(([lo, hi, label]) => ({ lo, hi, label, n
 const newSpread = () => ({ n: 0, exp: 0, act: 0, exp2: 0, act2: 0, sq: 0 });
 const newStat = () => ({ n: 0, exp: 0, act: 0, spread: newSpread() });
 const fitStat = (league, stat, exp, act) => {
-  if (!(exp > 0) || !(act >= 0)) return;
+  /* `act >= 0` DOES NOT REJECT null. `null >= 0` is true in JavaScript — the
+     relational operators coerce, unlike the equality ones — so every match
+     whose feed carried no total was recorded as having had ZERO of them.
+
+     pairSum() returns null by design for exactly this case, and the archive
+     row three hundred lines down stores it as null honestly. Only this guard
+     let it through, where it then added a full exp^2 to the spread sum and a
+     zero to the actuals.
+
+     Found 2026-12-01 by audit. Published proof: Coupe de France shots on
+     target read n 14, expected 13.56 a match, ACTUAL 0.00. And corners, cards
+     and sot each had n exactly 1947 — no match had ever been excluded for a
+     missing actual, which is impossible across leagues that publish no SoT.
+
+     statFit is the block OVERDISP and TACKLE_SCALE would be tuned from, so
+     this corrupted the level and the beta/v spread decomposition at once. */
+  if (!(exp > 0) || typeof act !== "number" || !Number.isFinite(act) || act < 0) return;
   for (const key of [league, "ALL"]) {
     const b = ((T.statFit ||= {})[key] ||= {});
     const s = (b[stat] ||= newStat());
@@ -1587,6 +1613,19 @@ console.log(`[grade] recorded ${builtTickets} builder ticket(s) across ${predict
     // The one that settles whether `agree` is right: if HAWK's ticket chances are
     // too harsh, the gap widens as `agree` climbs.
     for (const b of B.byAgree) if (b.n) console.log(`[grade]   agree ${b.lo}-${b.hi}: ${b.n} tickets  ${pct(b)}${ret(b)}`);
+    /* These two were marooned 145 lines below, inside the FotMob block, where
+       B, pct and ret are all out of scope. They threw a ReferenceError on
+       EVERY run — and because the three output files are written before this
+       point and the workflow step carries continue-on-error, the health check
+       reported "all written this run" every time.
+
+       Everything after the throw never executed: the closing-line report, the
+       de-margining A/B and the money ledger. None of those three has ever
+       printed. Found 2026-12-01 by audit. */
+    for (const [k, c] of Object.entries(B.byOpen)) if (c.n) console.log(`[grade]   opened ${k}: ${c.n} tickets  ${pct(c)}${ret(c)}`);
+    console.log(`[grade]   the smallest-leg clamp bound on ${B.clamped} of ${B.n}`);
+  } else {
+    console.log(`[grade] TICKETS (1b): nothing graded yet (${(T.builders || {}).skipped || 0} skipped)`);
   }
 }
 {
@@ -1731,10 +1770,6 @@ console.log(`[grade] recorded ${builtTickets} builder ticket(s) across ${predict
         console.log(`[grade]   none of them carried a chance yet — no verdict.`);
       }
     }
-    for (const [k, c] of Object.entries(B.byOpen)) if (c.n) console.log(`[grade]   opened ${k}: ${c.n} tickets  ${pct(c)}${ret(c)}`);
-    console.log(`[grade]   the smallest-leg clamp bound on ${B.clamped} of ${B.n}`);
-  } else {
-    console.log(`[grade] TICKETS (1b): nothing graded yet (${(T.builders || {}).skipped || 0} skipped)`);
   }
 }
 // Closing line: the markets where HAWK forecast better than the price, worst gap

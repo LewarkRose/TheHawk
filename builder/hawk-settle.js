@@ -151,7 +151,31 @@
     // card, never by inventing one. So take the higher per side. In those 106
     // matches there was not one where the two disagreed in opposite directions
     // across the two sides, so this never counts a card twice.
-    const cards = fromStats ? [0, 1].map((k) => Math.max(fromStats[k], fromEvents[k])) : fromEvents;
+    /* "NO CARD DATA" AND "NO CARDS" ARE OPPOSITE ANSWERS — the same distinction
+       `reds` below already makes, and which this line did not.
+
+       `fromEvents` is always an array: [0, 0] when the event list carries no
+       card events, which is identical to the value a genuine goalless-booking
+       match produces. So a competition whose feed publishes neither a Yellow
+       Cards stats row nor itemised card events settled every Over as a LOSS
+       and every Under as a WIN, silently.
+
+       Found 2026-12-01 by audit, and the board had been showing it the whole
+       time. Coupe de France, Total Cards Over, 112 legs: said 39.8%, landed
+       17.9% — a 22-point hole. Corners in the SAME matches read 40.4% against
+       40.5%, because corners already had the unknown path this didn't. FA Cup
+       -7.0, Internationals -9.5, Premier League unaffected. The model was
+       never wrong about cards; the settler was inventing zeros.
+
+       The cost of the fix is that a real 0-card match in a feed with no stats
+       row now settles "unknown" instead of correctly. Football averages about
+       four cards a game, so that is rare — and it is the right direction to be
+       wrong in. This is the team-market twin of the prop bug at the top of
+       this file. */
+    const cardsCounted = !!fromStats || cardEvents.length > 0;
+    const cards = !cardsCounted ? null
+      : fromStats ? [0, 1].map((k) => Math.max(fromStats[k], fromEvents[k]))
+      : fromEvents;
     const names = Object.fromEntries((game.members || []).map((m) => [m.id, m.name]));
     const bookedIds = new Set(cardEvents.map((e) => e.playerId));
     const players = {};

@@ -1050,7 +1050,7 @@ for (const [id, pr] of Object.entries(state.pending)) {
   // three carry the same numbers for THIS match into the archive row, which is the
   // only form in which the comparison can ever be re-cut by league, by month or by
   // anything else not decided in advance.
-  let ccN = 0, ccHawk = 0, ccMkt = 0;
+  let ccN = 0, ccHawk = 0, ccMkt = 0, ccD2 = 0;
   // id -> outcome, so a builder ticket can be resolved from the same settlements
   // rather than re-settling its legs. A leg that returned "unknown" is simply
   // absent, which is what makes a ticket containing it countable as skipped.
@@ -1150,15 +1150,32 @@ for (const [id, pr] of Object.entries(state.pending)) {
       if (!cc.demargined) { c.oneSided++; if (cl) cl.oneSided++; }
       else {
         const o = w ? 1 : 0;
+        /* THE EDGE HAD NO ERROR BAR, and a Brier difference badly needs one.
+           `market - hawk` is a SUM of per-leg differences; its spread is not
+           recoverable from the two totals, so there was no way to tell +1.67
+           per 1,000 on 1,548 legs from zero. The board had to either print it
+           bare or colour it on nothing, and colouring it on nothing would break
+           the one rule that page keeps.
+
+           d is this leg's difference and d2 its square, which is all a standard
+           error needs: mean = (market - hawk)/n, var = d2/n - mean², and the
+           error on the mean is sqrt(var/n). Two lines, and the question
+           "is this market really ahead of the close" becomes answerable.
+           Added 2026-12-01. Rows recorded before it have no d2 and the board
+           shows them without colour, which is what it did for all of them
+           until now. */
+        const d = (cc.q - o) ** 2 - (leg.p - o) ** 2;
         c.n++; c.won += o; c.p += leg.p; c.q += cc.q;
         c.hawk += (leg.p - o) ** 2;
         c.market += (cc.q - o) ** 2;
+        c.d2 = +((c.d2 || 0) + d * d).toFixed(6);
         if (cl) {
           cl.n++; cl.won += o; cl.p += leg.p; cl.q += cc.q;
           cl.hawk += (leg.p - o) ** 2;
           cl.market += (cc.q - o) ** 2;
+          cl.d2 = +((cl.d2 || 0) + d * d).toFixed(6);
         }
-        ccN++; ccHawk += (leg.p - o) ** 2; ccMkt += (cc.q - o) ** 2;
+        ccN++; ccHawk += (leg.p - o) ** 2; ccMkt += (cc.q - o) ** 2; ccD2 += d * d;
       }
       // Same leg, same outcome, three reads of the price. Scored only when all
       // three answered, so the columns are always over identical legs — a method
@@ -1429,7 +1446,8 @@ for (const [id, pr] of Object.entries(state.pending)) {
     legs: { n, said: r3(said), won },
     // Absent rather than zeroed when no leg had a two-sided closing price: a zero
     // here would read as "the market and HAWK tied", which is a different claim.
-    clv: ccN ? { n: ccN, hawk: r3(ccHawk), market: r3(ccMkt) } : null,
+    // d2 rides along so the per-match archive row can carry an error bar too
+    clv: ccN ? { n: ccN, hawk: r3(ccHawk), market: r3(ccMkt), d2: r3(ccD2) } : null,
     upset: upset && upset.level ? upset.level : null,
   });
   // Last, and in its own try/catch: the second source is a reader, and nothing it

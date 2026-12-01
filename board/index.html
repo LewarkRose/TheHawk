@@ -51,6 +51,50 @@
   </div>
 </section>
 
+<!-- THE EDGE TEST. Every block above asks whether HAWK's percentages are
+     honest, which is a question HAWK can pass while still being worth nothing:
+     a bookmaker's closing price is honest too, and you are betting against
+     that, not against the truth. This is the only block that puts the two side
+     by side on the same legs.
+
+     It is deliberately the block before the money, because it is the half that
+     decides the other: a forecast no better than the close cannot pay, however
+     the returns happen to have landed. -->
+<section class="calm" id="clvWrap" hidden>
+  <div class="wrap">
+    <div class="lede"><h3><span class="emj">⚖️</span>Better than the price?</h3>
+      <span class="n" id="clvN"></span></div>
+    <div class="bd-recs" id="clvTop"></div>
+    <p class="note">Brier score per 1,000 legs, lower is better — the squared distance between a
+      chance and what happened, which is the standard way of asking who forecast better.
+      <b>Edge is the bookmaker's score minus HAWK's</b>, so above zero means HAWK read those legs
+      better than the closing price did. The closing price is the market's last word before
+      kick-off, after everyone who knows anything has bet.</p>
+    <div id="clvMkWrap" hidden>
+      <div class="lede"><h3><span class="emj">🏷</span>Where against the price</h3>
+        <span class="n" id="clvMkN"></span></div>
+      <div id="clvMk"></div>
+      <p class="note">200+ legs each, best first. <b>A chip is only coloured once its own error
+        bar says the gap is real</b> — a Brier difference swings further than it looks, and the
+        first market here to read +1.67 per 1,000 was comfortably inside the noise. Rows graded
+        before the error bar was recorded carry none and stay grey.
+        Correct Score is missing and always will be: Bet365 prices each score as its own
+        single-option line, so there is nothing to take the margin out against. Those legs are
+        counted and excluded, never guessed at.</p>
+    </div>
+    <div id="clvLgWrap" hidden>
+      <div class="lede"><h3><span class="emj">🧪</span>The thin-league test</h3>
+        <span class="n" id="clvLgN"></span></div>
+      <div id="clvLg"></div>
+      <p class="note">Bet365 quotes twenty markets on Serie A and seven on Malta, and a book
+        quoting seven is not pricing them with the same care. If an edge survives anywhere it is
+        there. This is the only measurement that can answer it, it started from zero, and
+        <b>until a league has 1,000 legs nothing it shows is worth reading</b> — the numbers are
+        hidden rather than printed small.</p>
+    </div>
+  </div>
+</section>
+
 <!-- Every other block on this page measures whether HAWK was RIGHT. This one is
      the only one that measures whether being right was worth anything, and they
      are not the same question: HAWK can forecast better than the market and
@@ -134,6 +178,22 @@
       matters, because a per-market average can't show a difference: both sides of a market are
       graded, so they average to exactly half whatever the prices were. Long prices sit in the
       bottom band. <b>If the three agree there, there is nothing to switch for.</b></p>
+  </div>
+</section>
+
+<!-- Not a measurement of HAWK at all, which is why it sits apart from the
+     blocks: it is a map of what the price feed can and cannot see. A market
+     absent here is one HAWK will happily work out a chance for and no
+     bookmaker on the feed will quote, so a leg from it cannot be backed. -->
+<section class="calm" id="bdpWrap" hidden>
+  <div class="wrap">
+    <div class="lede"><h3><span class="emj">🚫</span>What Bet365 doesn't price</h3>
+      <span class="n" id="bdpN"></span></div>
+    <div id="bdp"></div>
+    <p class="note">Counted over real fixtures, not guessed from one match: a market only lands
+      here after HAWK has seen enough fixtures in that competition to be sure the absence is the
+      league's and not the night's. HAWK still works these out and still shows them — it keeps
+      them out of builds, because a ticket you cannot place is not a ticket.</p>
   </div>
 </section>
 
@@ -350,6 +410,118 @@
        on the price Bet365 gives you.`,
       `${Object.keys(g.byKey || {}).filter((k) => (g.byKey[k] || {}).n >= 200).length} markets`);
 
+    /* WHICH LINE, not which market. "Corners" being right on average can be two
+       errors cancelling: Over 7.5 three points high and Over 11.5 three points
+       low read as a market with nothing wrong with it. This is the only block
+       that can tell those apart, and the grader has been writing it since
+       October to nobody.
+
+       ONE SIDE OF EACH PAIR. Over 7.5 and Under 7.5 are the same fact written
+       twice — a leg that lands for one loses for the other, so their gaps are
+       equal and opposite BY CONSTRUCTION. Printing both would double the list
+       and make one finding look like two, which is the trap byMarket already
+       set once (see the note on byKey above). The Under is shown only where
+       the feed carried no Over to pair it with.
+
+       The soundest block here for independence, as it happens: a line like
+       Total Cards · Over 5.5 is one leg per match, so 1,500 legs really are
+       1,500 separate afternoons. */
+    const lineRows = (obj, min) => {
+      const have = new Set(Object.keys(obj || {}));
+      const keep = Object.entries(obj || {}).filter(([k, v]) => {
+        if (!v || v.n < min) return false;
+        const twin = k.includes(" · Under ") ? k.replace(" · Under ", " · Over ") : null;
+        return !(twin && have.has(twin) && (obj[twin] || {}).n >= min);
+      });
+      return keep.map(([k, v]) => [k, stat(v.n, v.p, v.won)])
+        .sort((a, b) => Math.abs(b[1].gap) - Math.abs(a[1].gap))
+        .map(([k, s]) => row(k, s)).join("");
+    };
+
+    const blRows = lineRows(g.byLine, 200);
+    if (blRows) out += block("Which LINE is it off on?", blRows,
+      `A market's record is the average of its lines, and an average can hide two errors pointing
+       opposite ways. Only one side of each pair is listed — Over 7.5 and Under 7.5 are the same
+       leg from both ends, so their gaps are equal and opposite by construction and printing both
+       would make one finding look like two. 200+ legs, biggest miss first.`,
+      `${plural(Object.values(g.byLine || {}).filter((v) => v.n >= 200).length, "line")}`);
+
+    /* The prop ladder — the same question for player legs, and the one the
+       overdispersion argument actually turns on: a model whose spread is too
+       tight is wrong at 1+ in one direction and at 3+ in the other. It only
+       started recording in December, so the honest headline here is the sample
+       size, not the numbers. */
+    const plRows = lineRows(g.propLine, 100);
+    if (plRows) {
+      const pl = Object.values(g.propLine || {}).filter((v) => v.n >= 100);
+      const big = pl.reduce((a, v) => Math.max(a, v.n), 0);
+      const sig = pl.filter((v) => { const s = stat(v.n, v.p, v.won); return s && Math.abs(s.z) >= 1.96; }).length;
+      out += block("And the player ladder", plRows,
+        `1+, 2+, 3+ of the same thing, which is where a model with the wrong SPREAD gives itself
+         away — too tight and it is wrong at the short line one way and at the long line the other.
+         This recorder is new: the biggest row has <b>${big.toLocaleString()} legs</b> and
+         ${sig ? `<b>${sig}</b> of them clear the noise` : `<b>none of them clears the noise</b>`}.
+         Read it as a sample filling up, not as a finding.`,
+        `${plural(pl.length, "line")}`);
+    }
+
+    /* LEVEL OR TILT. The two ways a market can be wrong look identical in every
+       other block on this page, and they need opposite fixes: a level error is
+       a shift, a tilt is a rotation, and the correction gate fits both.
+
+       level  = the market's overall gap, which "Which markets is it off on?"
+                already shows.
+       tilt   = the gap in its most confident band minus the gap in its least
+                confident one. Negative means HAWK is too bold where it is sure
+                and too shy where it is not — the global curve in the first
+                block, asked market by market so you can see what drives it. */
+    const kbRows = Object.entries(g.keyBands || {}).map(([k, bands]) => {
+      const used = (bands || []).filter((b) => b && b.n >= 200);
+      const N = used.reduce((a, b) => a + b.n, 0);
+      if (used.length < 3 || N < 2000) return null;
+      const lvl = used.reduce((a, b) => a + (b.won - b.p), 0) / N;
+      const lo = used[0], hi = used[used.length - 1];
+      const tilt = (hi.won / hi.n - hi.p / hi.n) - (lo.won / lo.n - lo.p / lo.n);
+      /* The tilt is a difference of two band gaps, and both bands publish the
+         n and the chance that a standard error needs — so it gets a real test
+         rather than a round number somebody liked the look of. Same rule as
+         every other bar on this page: 1.96 standard errors, or it stays grey. */
+      const vr = (b) => { const q = b.p / b.n; return q * (1 - q) / b.n; };
+      const se = Math.sqrt(vr(lo) + vr(hi));
+      return { k, N, lvl: 100 * lvl, tilt: 100 * tilt, bands: used.length,
+               sure: se > 0 && Math.abs(tilt) >= 1.96 * se, se: 100 * se,
+               loB: lo, hiB: hi };
+    }).filter(Boolean).sort((a, b) => Math.abs(b.tilt) - Math.abs(a.tilt));
+    if (kbRows.length) {
+      out += block("Is it the level, or the tilt?",
+        kbRows.map((r) => {
+          const s = { n: r.N, said: 0, hit: 0, gap: r.tilt / 100, z: 99 };
+          // the ± is the TILT's, which is the number the bar draws and the
+          // only one this row tests — labelled so it cannot be read as the
+          // level's, which has its own block further up the page.
+          const note = `level ${r.lvl >= 0 ? "+" : ""}${r.lvl.toFixed(1)} · tilt ±${(1.96 * r.se).toFixed(1)} · ${
+            Math.round(100 * r.loB.lo)}–${Math.round(100 * Math.min(1, r.loB.hi))}% band vs ${
+            Math.round(100 * r.hiB.lo)}–${Math.round(100 * Math.min(1, r.hiB.hi))}%`;
+          return `<div class="bd-row" title="${esc(r.k)}: ${r.N.toLocaleString()} legs across ${r.bands} bands">
+            <span class="lbl"><b>${esc(r.k)}</b><em>${esc(note)}</em></span>
+            <span class="bd-bar">${Math.abs(r.tilt) < 0.5 ? "" :
+              `<i class="${r.tilt > 0 ? "pos" : "neg"}${r.sure ? " sig" : ""}" style="width:${
+                Math.min(50, Math.abs(r.tilt) * (50 / 12)).toFixed(1)}%"></i>`}</span>
+            <span class="say">${Math.abs(r.tilt) < 0.5 ? "flat"
+              : `<b>${Math.abs(r.tilt).toFixed(1)}</b> ${r.tilt < 0 ? "too bold when sure" : "too shy when sure"}`}</span>
+            <span class="nn">${r.N.toLocaleString()}</span></div>`;
+        }).join(""),
+        `<b>A level error and a tilt need opposite repairs</b>, and every other block here shows
+         only their sum. Level is the market's overall gap; tilt is the gap in its most confident
+         band minus the gap in its least confident one. A long red bar means HAWK is too bold where
+         it feels sure and too shy where it does not — the curve in the first block on this page,
+         broken out so you can see which markets make it. Full width is 12 points. Each row names
+         the two bands it compares, because a market whose chances only reach 50% is measured over
+         a shorter stretch of the curve than one that reaches 100% — the tilts are not strictly
+         comparable between rows, and the band labels are there so you can see which.`,
+        `${plural(kbRows.length, "market")}`);
+    }
+
     const lgRows = byRows(g.byLeague, 200);
     out += block("Which competitions is it off on?", lgRows,
       `Matches, not legs, decide whether a competition's number means anything — the four hundred
@@ -424,10 +596,12 @@
       $("#corrWrap").hidden = false;
     }
 
+    renderClv(g.clv, g.clvLeague);
     renderEv(g.ev);
     renderLegs(g.tickets);
-    renderDemargin(g.demargin);
+    renderDemargin(g.demargin, g.drawSplit);
     renderSpread(g.statFit);
+    renderDepth(g.bookDepth);
   }
 
   /* The variance decomposition — see newSpread in grade.mjs. Deliberately two
@@ -467,6 +641,122 @@
     $("#spWrap").hidden = false;
   }
 
+  /* HAWK AGAINST THE CLOSING PRICE — the edge test, and the only block here
+     that can fail in a way the others cannot see. Everything above asks whether
+     HAWK's percentages are honest. The bookmaker's are honest too; the question
+     is whose are closer, on the same legs, at the same moment.
+
+     Brier per 1,000 so the numbers are readable: a leg contributes (chance −
+     outcome)², summed and scaled. Edge is the market's score minus HAWK's, so
+     positive means HAWK read those legs better.
+
+     NO COLOUR ON THE HEADLINE, ever. An edge of a fraction of a point per
+     thousand is what a level result looks like, and a green card would turn
+     "indistinguishable" into "ahead". The per-market chips colour at 1,000
+     legs, where a point of Brier starts to mean something. */
+  function renderClv(C, LG) {
+    const all = Object.entries(C || {}).filter(([, c]) => c);
+    const rows = all.filter(([, c]) => c.n);
+    if (!rows.length) return;
+    const t = rows.reduce((a, [, c]) => ({ n: a.n + c.n, hawk: a.hawk + c.hawk, market: a.market + c.market,
+      p: a.p + c.p, q: a.q + c.q, won: a.won + c.won }),
+      { n: 0, hawk: 0, market: 0, p: 0, q: 0, won: 0 });
+    /* Counted over EVERY market, not just the ones with scorable legs. Correct
+       Score has n = 0 and oneSided = 6,534 — it is the whole of this figure —
+       so summing it alongside the scorable rows dropped it entirely and the
+       page read "3 not comparable" where the truth is thousands. The excluded
+       legs are the point of printing the number at all. */
+    t.one = all.reduce((a, [, c]) => a + (c.oneSided || 0), 0);
+    if (t.n < 1000) return;
+    const per = (v) => 1000 * v / t.n, edge = per(t.market) - per(t.hawk);
+    $("#clvN").textContent = `${t.n.toLocaleString()} legs${
+      t.one ? ` · ${t.one.toLocaleString()} not comparable` : ""}`;
+    // The verdict in words, and it has to be allowed to say "no". Half a point
+    // per 1,000 over tens of thousands of legs is a tie, and the sentence says
+    // tie rather than naming whoever is a hair in front.
+    const say = Math.abs(edge) < 0.5 ? "Level with the price — no edge either way, which is the result"
+      : edge > 0 ? "HAWK forecast these better than the closing price"
+      : "The closing price forecast these better than HAWK";
+    $("#clvTop").innerHTML =
+      `<div><div class="k">HAWK</div><div class="n">${per(t.hawk).toFixed(2)}</div>
+        <div class="sub">Brier per 1,000 legs · lower is better</div>
+        <div class="ask">said ${(100 * t.p / t.n).toFixed(1)}% across these legs</div></div>`
+      + `<div><div class="k">The closing price</div><div class="n">${per(t.market).toFixed(2)}</div>
+        <div class="sub">the same legs, de-margined</div>
+        <div class="ask">said ${(100 * t.q / t.n).toFixed(1)}% · ${(100 * t.won / t.n).toFixed(1)}% landed</div></div>`
+      + `<div><div class="k">Edge</div><div class="n">${edge >= 0 ? "+" : ""}${edge.toFixed(2)}</div>
+        <div class="sub">market minus HAWK · above zero is HAWK ahead</div>
+        <div class="ask">${esc(say)}</div></div>`;
+
+    /* A BRIER DIFFERENCE WITHOUT ITS ERROR BAR CANNOT BE COLOURED, and this
+       page's one rule is that a colour means a gap survived a test.
+
+       `market - hawk` is a sum of per-leg differences and says nothing about
+       their spread, so until grade.mjs started storing d2 (2026-12-01) there
+       was no way to tell +1.67 per 1,000 on 1,548 legs from zero — and the
+       honest answer, once the error bar existed, was that it is zero. Rows
+       recorded before that have no d2 and stay grey, which is also what every
+       row did while this block did not exist. */
+    const clvSig = (c) => {
+      if (!c.d2 || c.n < 200) return null;
+      const mean = (c.market - c.hawk) / c.n;
+      const varr = c.d2 / c.n - mean * mean;
+      if (!(varr > 0)) return null;
+      const se = Math.sqrt(varr / c.n);
+      return se > 0 ? { se: 1000 * se, z: mean / se } : null;
+    };
+    const mk = rows.filter(([, c]) => c.n >= 200)
+      .map(([m, c]) => [m, c, 1000 * (c.market - c.hawk) / c.n, clvSig(c)])
+      .sort((a, b) => b[2] - a[2]);
+    if (mk.length) {
+      const haveSE = mk.filter(([, , , s]) => s).length;
+      $("#clvMkN").textContent = plural(mk.length, "market")
+        + (haveSE ? "" : " · no error bars yet");
+      $("#clvMk").innerHTML = mk.map(([m, c, e, s]) => `<span class="bchip ${
+        s && Math.abs(s.z) >= 1.96 ? (e > 0 ? "up" : "dn") : ""}" title="${esc(m)}: ${
+        c.n.toLocaleString()} legs, edge ${e.toFixed(2)} per 1,000${
+        s ? `, ±${(1.96 * s.se).toFixed(2)} at 95%` : " — no error bar stored for these legs"}">${
+        esc(m)} <b>${e >= 0 ? "+" : ""}${e.toFixed(2)}</b> <i>${c.n.toLocaleString()} legs${
+        s ? ` · ±${(1.96 * s.se).toFixed(2)}` : ""}</i></span>`).join("");
+      $("#clvMkWrap").hidden = false;
+    }
+
+    /* The thin-league screen. It prints no numbers until a league can carry
+       them: at 56 legs the spread across leagues was 20 points of Brier wide,
+       every bit of it noise, and a table of that would read as a finding on
+       the one question this page has never been able to answer. */
+    const LMIN = 1000;
+    const lgs = Object.entries(LG || {}).filter(([, c]) => c && c.n).sort((a, b) => b[1].n - a[1].n);
+    if (lgs.length) {
+      const ready = lgs.filter(([, c]) => c.n >= LMIN);
+      $("#clvLgN").textContent = ready.length ? plural(ready.length, "league") : "not ready";
+      $("#clvLg").innerHTML = ready.length
+        ? ready.map(([l, c]) => { const e = 1000 * (c.market - c.hawk) / c.n;
+            return `<span class="bchip ${Math.abs(e) >= 1 ? (e > 0 ? "up" : "dn") : ""}">${esc(l)} <b>${
+              e >= 0 ? "+" : ""}${e.toFixed(2)}</b> <i>${c.n.toLocaleString()} legs</i></span>`; }).join("")
+        : `<p class="note" style="margin:0">Running on <b>${plural(lgs.length, "league")}</b>, biggest
+           so far <b>${esc(lgs[0][0])}</b> with ${lgs[0][1].n.toLocaleString()} of the
+           ${LMIN.toLocaleString()} legs it needs. Nothing is shown until one gets there.</p>`;
+      $("#clvLgWrap").hidden = false;
+    }
+    $("#clvWrap").hidden = false;
+  }
+
+  /* Not HAWK's record — the feed's reach. Grouped by league because that is the
+     unit the absence belongs to: a market missing in Malta is present in Serie A
+     and the two facts must never be averaged. */
+  function renderDepth(D) {
+    const absent = (D && D.absent) || {};
+    const rows = Object.entries(absent).filter(([, ms]) => (ms || []).length)
+      .sort((a, b) => b[1].length - a[1].length);
+    if (!rows.length) return;
+    $("#bdpN").textContent = `${plural(rows.length, "competition")} · ${
+      plural(rows.reduce((a, [, ms]) => a + ms.length, 0), "market")}`;
+    $("#bdp").innerHTML = rows.map(([lg, ms]) =>
+      `<span class="bchip">${esc(lg)} <i>${ms.map(esc).join(" · ")}</i></span>`).join("");
+    $("#bdpWrap").hidden = false;
+  }
+
   /* The money ledger. Colour is withheld under 500 legs on purpose: a return
      figure swings wildly on a handful of legs and a green card would be read
      as a result long before it is one. */
@@ -496,6 +786,26 @@
           c.pos.n} legs${all == null ? "" : ` · all ${all >= 0 ? "+" : ""}${all.toFixed(1)}%`}</i></span>`;
       }).join("");
       $("#evMkWrap").hidden = false;
+    }
+    /* The legs the forecast comparison cannot score, which is nearly all
+       correct scores: Bet365 prices each score as its own one-option line, so
+       there is no second price to take the margin out against. The money
+       question never needed one — it needs the price you would have been paid
+       and whether it landed — so they are counted here instead of thrown away.
+       Apart from the bands above, deliberately: long prices out of a book with
+       a 40%+ overround would move that headline for reasons that have nothing
+       to do with HAWK being right. */
+    const O = E.oneSided;
+    if (O && O.n >= 200) {
+      const r = pct({ stake: (O.bands || []).reduce((a, b) => a + b.stake, 0),
+                      back: (O.bands || []).reduce((a, b) => a + b.back, 0) });
+      $("#ev").insertAdjacentHTML("beforeend",
+        `<div><div class="k">one-sided lines</div>
+          <div class="n ${O.n >= 500 && r != null ? (r >= 0 ? "up" : "dn") : ""}">${
+            r == null ? "—" : `${r >= 0 ? "+" : ""}${r.toFixed(1)}%`}</div>
+          <div class="sub">${O.n.toLocaleString()} legs · mostly correct scores, never de-marginable</div>
+          <div class="ask">${O.n >= 500 ? "kept apart from the bands above on purpose"
+            : "too few legs to colour"}</div></div>`);
     }
     $("#evWrap").hidden = false;
   }
@@ -527,7 +837,7 @@
   /* The three reads of a closing price. No colour at all here — the leader is
      named in words below, because "lowest Brier" on a few hundred legs is not
      a verdict and a green card would say it was. */
-  function renderDemargin(D) {
+  function renderDemargin(D, DS) {
     if (!D || !D.n || D.n < 200) return;
     const per = (k) => 1000 * D[k] / D.n;
     const NAME = { prop: "Proportional", power: "Power", shin: "Shin" };
@@ -551,7 +861,60 @@
       return `<span class="bchip">${Math.round(100 * b.lo)}–${Math.round(100 * Math.min(1, b.hi))}% <b>${
         q(b.won)}% landed</b> <i>prop ${q(b.qProp)} · pow ${q(b.qPower)} · shin ${q(b.qShin)}</i></span>`;
     }).join("");
+    drawSplitInto($("#dmLad"), DS);
     $("#dmWrap").hidden = false;
+  }
+
+  /* THE DRAW, SEPARATELY — the whole reason the three reads above are being
+     compared at all, and the one cut that can explain why proportional wins.
+
+     Every favourite–longshot corrector shrinks long prices hardest, and the
+     draw is the long price in most 1X2 books. But the draw is not a longshot in
+     the sense the correction means: it is the residual after both sides'
+     strengths are set, not a bet on an underdog. So a method can be better
+     everywhere and worse on the draw, and pooled they cancel and say nothing.
+
+     Printed as two lines of counts until the draw arm has 500 legs. A Brier
+     table on twelve draws would be an invitation to switch a de-margining
+     method on noise, which is exactly the mistake the block above it refuses
+     to make. */
+  function drawSplitInto(host, DS) {
+    const o = DS && DS.byOutcome;
+    if (!host || !o || !o.draw || !o.decisive) return;
+    const ARMS = [["prop", "Proportional", "saidProp"], ["power", "Power", "saidPower"],
+                  ["d85", "Draw ×0.85", "saidD85"], ["d115", "Draw ×1.15", "saidD115"],
+                  ["d140", "Draw ×1.40", "saidD140"]];
+    const live = ARMS.filter(([k]) => o.draw[k] != null && o.decisive[k] != null);
+    if (!live.length) return;
+    const MIN = 500;
+    if (o.draw.n < MIN) {
+      host.insertAdjacentHTML("beforeend",
+        `<p class="note" style="margin:16px 0 0">Splitting the draw out: <b>${
+          o.draw.n.toLocaleString()}</b> draws and <b>${o.decisive.n.toLocaleString()}</b> decisive
+         results so far, against the ${MIN.toLocaleString()} draws this needs. It tests whether the
+         reads above disagree <b>on the draw alone</b> — they should, and pooled they cancel. No
+         numbers until it can carry them.</p>`);
+      return;
+    }
+    const cell = (c, k, said) => ({ brier: 1000 * c[k] / c.n, said: 100 * c[said] / c.n,
+                                    landed: 100 * c.won / c.n });
+    const best = (c) => live.reduce((a, [k]) => (c[k] < c[a] ? k : a), live[0][0]);
+    const bd = best(o.draw), bx = best(o.decisive);
+    host.insertAdjacentHTML("beforeend",
+      `<p class="note" style="margin:16px 0 10px">The same legs split by result. On the draws the
+        best read is <b>${esc((live.find(([k]) => k === bd) || [])[1] || bd)}</b>; on decisive
+        results it is <b>${esc((live.find(([k]) => k === bx) || [])[1] || bx)}</b>${
+        bd === bx ? " — the same one, so the split finds nothing" : " — they disagree, which is the whole question"}.</p>`
+      + ["draw", "decisive"].map((side) => {
+          const c = o[side];
+          return `<div style="margin-bottom:8px"><span class="bchip"><b>${
+            side === "draw" ? "Draws" : "Decisive"}</b> <i>${c.n.toLocaleString()} legs · ${
+            (100 * c.won / c.n).toFixed(1)}% landed</i></span>`
+            + live.map(([k, name, said]) => { const x = cell(c, k, said);
+                return `<span class="bchip${best(c) === k ? " up" : ""}">${esc(name)} <b>${
+                  x.brier.toFixed(2)}</b> <i>said ${x.said.toFixed(1)}</i></span>`; }).join("")
+            + `</div>`;
+        }).join(""));
   }
 
   /* ---------------------------------------------------------------- load */

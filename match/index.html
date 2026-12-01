@@ -81,6 +81,18 @@
            things you can do about it. The bell and the table button live in
            here, which is why they are declared inside it. -->
       <div class="meta" id="meta" hidden></div>
+      <!-- WHAT HAWK DOES NOT KNOW ABOUT THIS MATCH. analyse() has been
+           assembling these since v1 and publishing them as m.warnings, and no
+           page has ever read the field: the build is stale, the price book is
+           not in the feed for this game, this league has no team ratings, the
+           lineups are not confirmed. Eleven of them, every one a caveat on a
+           number printed above. Found unread 2026-12-01 by audit.
+
+           Under the facts rather than over them, because they qualify the read
+           rather than replace it, and quiet rather than red -- a stale build is
+           a footnote, not an alarm. Absent entirely when the list is empty,
+           which is the normal case. -->
+      <ul class="mwarn" id="warns" hidden></ul>
       <div hidden>
         <!-- set before kick-off: goals and red cards once it starts -->
         <button class="fol" id="fol" type="button" hidden></button>
@@ -895,6 +907,7 @@
     teamNews(m);
     lineups(m);
     meta(m);          // after lineups: it moves the bell and the table button in
+    warns(m);         // and the caveats on everything above, if there are any
     markets();
     slip();
     // after the page, not before it — each costs a request per match
@@ -1095,7 +1108,14 @@
             shareWord(p) ? `<b class="sh" title="His share of the goals this squad has scored in the last ${
               (m.reliance && (m.reliance[s] || {}).days) || 150} days. HAWK's team rating does not know he is out.">${
               esc(shareWord(p))}</b>` : ""}</span>
-          <span class="back">${esc(p.back && !/doubtful/i.test(p.back) ? p.back : "")}</span>
+          <!-- class tnback, not back. This page carries a bare .back rule for
+               the hero's Scores link, and ".tn-row .back" could override its
+               font and colour but not its uppercasing, its inline-flex box or
+               its rise entrance -- so "Expected back mid-December" SHOUTED and
+               animated in. The same collision the options chip hit, in the same
+               stylesheet, for the same reason. (No backticks in here: this
+               comment sits inside a template literal.) -->
+          <span class="tnback">${esc(p.back && !/doubtful/i.test(p.back) ? p.back : "")}</span>
         </div>`).join("")}</div>`;
     };
     box.innerHTML = `<div class="tn">${side("home")}${side("away")}</div>
@@ -1487,6 +1507,29 @@
     box.hidden = false;
   }
 
+  /* THE CAVEATS, AT LAST. m.warnings is a list of plain sentences built by
+     analyse() -- no codes, no severities -- so this prints them and adds
+     nothing. It deliberately does not re-word, re-rank or filter them: the
+     engine knows which ones it raised and why, and a page that decided some
+     of them were not worth showing would be the same silence that kept the
+     whole list off the screen for a year.
+
+     One exception, and it is a de-duplication rather than a judgement: the
+     lineup line is dropped when the meta strip directly above already says
+     "Predicted", because then the two sit a centimetre apart saying the same
+     thing in different words. If the strip could not render (no formations),
+     the warning stands. */
+  function warns(m) {
+    const box = $("#warns");
+    if (!box) return;
+    const lu = m.lineups || { home: {}, away: {} };
+    const shapes = [lu.home && lu.home.formation, lu.away && lu.away.formation].filter(Boolean);
+    const strip = shapes.length === 2;          // the meta strip said Confirmed / Predicted
+    const list = (m.warnings || []).filter((w) => !(strip && /lineups not confirmed/i.test(w)));
+    box.innerHTML = list.map((w) => `<li>${esc(w)}</li>`).join("");
+    box.hidden = !list.length;
+  }
+
   /* ---------------------------------------------------------- auto-build
      HAWK picks the legs, the existing slip prices them. Settings are the
      old builder's, under the same names, and are remembered. */
@@ -1822,6 +1865,12 @@
        — and saying it next to the chance is the whole verdict in two numbers. */
     const need = t.b365 > 1 ? 1 / t.b365 : null;
     const worth = need != null && t.p >= need;
+    /* HOISTED, because three places need it and only one had it. A builder's
+       price is in no feed, so t.b365 is HAWK's arithmetic whenever any leg
+       lacked a bookmaker price of its own -- and that fact has to travel with
+       every claim made about the number, not just the one inside the IIFE
+       that happened to compute it. */
+    const guess = !legs.length || legs.some((l) => !(l.bookPrice > 1));
     const band = t.p >= 0.6 ? ["Safe", `lands about ${Math.round(t.p * 10)} times in 10`]
       : t.p >= 0.35 ? ["Even money-ish", `lands about ${Math.round(t.p * 10)} in 10, loses the rest`]
       : t.p >= 0.15 ? ["Risky", `lands about ${Math.round(t.p * 10) || 1} in 10, loses the rest`]
@@ -1845,8 +1894,6 @@
            distinction is the reason the block exists; a solid mark over a
            guessed price would be the page lying about what it knows. -->
       ${(() => {
-        const need = t.b365 > 1 ? 1 / t.b365 : null;      // break-even chance
-        const guess = !legs.length || legs.some((l) => !(l.bookPrice > 1));
         const num = (t.p * 100).toFixed(1).split(".");
         return `<div class="top">
           <div class="pc"><span class="n">${num[0]}<small>.${num[1]}%</small></span>
@@ -1860,7 +1907,9 @@
             </div>
             <p class="say">${need == null ? `No ${esc(S.book)} price for this one.`
               : guess
-                ? `${guess ? "Dashed" : "Solid"} mark — HAWK's <b>guess</b> at ${esc(S.book)}'s price
+                /* was `${guess ? "Dashed" : "Solid"}` inside the guess branch,
+                   so the false arm could never be reached. Dashed, always. */
+                ? `Dashed mark — HAWK's <b>guess</b> at ${esc(S.book)}'s price
                    (<b>${odds(t.b365)}</b>, ${pct(need, 0)}). Type the real one below and it goes solid.`
                 : `Solid mark — ${esc(S.book)}'s own price (<b>${odds(t.b365)}</b>) needs
                    ${pct(need, 0)} to break even.`}</p>
@@ -1898,7 +1947,9 @@
           return `<b>€${back.toFixed(2)} back for every €1 staked</b>
             ${pct(t.p, 0)} lands against the ${pct(need, 0)} this price needs${worth
               ? `, so ${esc(S.book)}'s ${odds(t.b365)} is longer than the ${odds(1 / t.p)} it is
-                 worth. That is rare, and it is the reason to take it.`
+                 worth. That is rare, and it is the reason to take it.${guess
+                   ? ` It also rests on HAWK's estimate of their price, not theirs — check it.`
+                   : ""}`
               : ` — ${esc(S.book)} pays ${odds(t.b365)} for something worth ${odds(1 / t.p)}.
                  The ${((cut - 1) * 100).toFixed(0)}% between them is their cut, not variance: it
                  comes off every bet of this shape whether it lands or not.`}
@@ -1913,8 +1964,18 @@
       <!-- …then WHY each leg is on it. Every figure below is already on the
            leg; the build simply never said any of it out loud. -->
       <ol class="whys">${legs.map((l, i) => abWhy(l, i, legs.length)).join("")}</ol>
-      ${t.b365 < t.fair ? `<p class="note" style="margin-top:16px">That ${odds(t.b365)} is HAWK's
-        <b>guess</b> at what ${esc(S.book)} would pay, not a price from the feed. The ticket is in
+      <!-- WAS GUARDED ON "t.b365 is less than t.fair", which is the one
+           condition under which it does not matter. The estimate is below fair
+           on nearly every ticket -- that gap IS the margin -- so the note
+           showed almost always, and went missing in exactly the case where the
+           panel above says Bet365 pays MORE than the ticket is worth. The whole
+           "worth backing" verdict rested on a number HAWK invented, and that
+           was the one time the page did not say so. Now it turns on "guess",
+           which is what the question actually is. Found 2026-12-01 by audit.
+           (No backticks in here: this comment is inside a template literal.) -->
+      ${guess && t.b365 > 1 ? `<p class="note" style="margin-top:16px">That ${odds(t.b365)} is
+        HAWK's <b>guess</b> at what ${esc(S.book)} would pay, not a price from the feed${
+        worth ? ` — including the part that makes this look worth backing` : ""}. The ticket is in
         your slip — type their real one there and the verdict goes solid.</p>` : ""}</div>`;
     $("#abN").textContent = nth ? `option ${nth} of ${abOpts.length || 1}` : `${plural(legs.length, "leg")} at ${odds(t.fair)}`;
   }

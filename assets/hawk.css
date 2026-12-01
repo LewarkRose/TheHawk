@@ -328,9 +328,12 @@ img{display:block;max-width:100%}
 /* a maybe is not a definite, and must not read like one */
 .tn-row.maybe{opacity:.62}
 .tn-row.maybe .who b{font-weight:400}
-.tn-row .back{grid-column:2/-1;font:400 10.5px/1.3 var(--mono);color:var(--faint);
+/* NOT `.back`: see the note at the markup in match/index.html. That name is
+   taken by the hero's Scores link on the only page this block renders on, and
+   a descendant selector could not undo its uppercasing or its animation. */
+.tn-row .tnback{grid-column:2/-1;font:400 10.5px/1.3 var(--mono);color:var(--faint);
   letter-spacing:.02em}
-.tn-row .back:empty{display:none}
+.tn-row .tnback:empty{display:none}
 @media (max-width:620px){ .tn{grid-template-columns:minmax(0,1fr)} }
 
 /* ------------------------------------------------- the fixtures drawer
@@ -784,7 +787,12 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 .rbuild .fold > summary .mk-t{color:var(--navy-hi)}
 .rbuild .fold > summary .mk-t::after{content:"OPEN"}
 .rbuild .fold[open] > summary .mk-t::after{content:"CLOSE"}
-.rbuild .fold .lede .n{display:none}
+/* `.rbuild .fold .lede .n{display:none}` lived here, and #abN is the only
+   `.n` inside .rbuild — so the two lines the build writes to it ("4 legs at
+   4.20", "option 2 of 5") were painted into a hidden element on every build.
+   It is the summary of a fold that spends most of its life shut, which makes
+   it the one place that text is worth anything. Shown like every other fold's.
+   Found 2026-12-01 by audit. */
 /* boxed settings, v1's rounded fields with a tiny label above the value */
 .rbuild .set{gap:9px}
 .rbuild .set label{margin-bottom:0}
@@ -887,6 +895,21 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 .meta .bit b{color:var(--text);font-weight:400}
 .meta .bit.q{color:var(--faint)}
 .meta .bit.warn{color:var(--gold-hi);box-shadow:inset 0 0 0 1px rgba(212,169,78,.35)}
+
+/* ------------------------------------------------------- m.warnings
+   What HAWK does not know about this match, under the facts it does. Quiet on
+   purpose: these are footnotes to the numbers above, not alarms, and a stack
+   of red would make a six-hour-old data build look like an outage. One rule
+   on the left in gold is enough to mark them as caveats rather than prose.
+
+   `mwarn`, not `warn`: hawk.css is one flat namespace and `.warn` is already
+   a modifier on `.meta .bit`. */
+.mwarn{margin:clamp(16px,2.2vw,22px) 0 0;padding:0;list-style:none;max-width:72ch;
+  display:grid;gap:9px;animation:rise 1s 1.5s var(--film) both}
+.mwarn li{position:relative;padding-left:15px;font-size:12.5px;line-height:1.7;color:var(--muted)}
+.mwarn li::before{content:"";position:absolute;left:0;top:.45em;bottom:.3em;width:2px;
+  background:var(--gold);opacity:.55}
+.mwarn li b{color:var(--gold-hi);font-weight:600}
 .meta .sp{flex:1}
 /* the bell and the table button move in here, so they take the row's shape */
 .meta button.bit,.meta .fol,.meta .tbtn{appearance:none;border:0;background:none;cursor:pointer;

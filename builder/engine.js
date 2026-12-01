@@ -2840,7 +2840,33 @@
           // SHOULD read low. It needs 6+ games before it counts at all, the same
           // floor the card uses, and it only ever demotes a leg behind an equal one.
           const fPen = formPenalty(leg);
-          const score = picks === "value" ? [reaches ? 1 : 0, valueScore(leg) * fPen - (1 - t), cond]
+          /* MULTIPLYING A NEGATIVE SCORE BY A PENALTY MAKES IT BIGGER.
+
+             `valueScore(leg) * fPen` works on the likely branch below, where
+             `joint` is a probability and always positive. On the value branch
+             it inverted: valueScore returns an EDGE, which is negative on
+             almost every leg — the bookmaker's margin makes bookPrice × p < 1,
+             and an unpriced prop gets a flat UNPRICED_EDGE of -0.07. So a leg
+             three standard deviations below the man's own record scored
+             -0.07 × 0.7 = -0.049 against an in-form leg's -0.070, and came out
+             AHEAD. In "Overpriced" mode the form penalty was ranking the
+             worst-form player first.
+
+             How often: the match card for Real Sociedad v Real Madrid on
+             2026-12-01 read "504 selections, 40 with a Bet365 price, 2 beating
+             it". Two legs in five hundred have a positive edge. The inversion
+             applied to all the rest.
+
+             Fixed on the MAGNITUDE, not by subtracting a flat amount. A flat
+             `- (1 - fPen)` costs 0.30 on a leg three standard deviations down,
+             against edges that span about -0.20 to +0.08 — that is not a
+             penalty, it is a ban, and the note above says a nudge on purpose.
+             `v - (1 - fPen) * |v|` is exactly `v * fPen` wherever v is positive
+             and demotes by the same 15% or 30% wherever it is negative. Same
+             strength, one sign. Found 2026-12-01. */
+          const vs = picks === "value" ? valueScore(leg) : 0;
+          const score = picks === "value"
+            ? [reaches ? 1 : 0, vs - (1 - fPen) * Math.abs(vs) - (1 - t), cond]
             : feasible ? [1, joint * t * fPen * SAFE_P ** need] : [0, step];
           considered++;
           if (!bestScore || isBetter(score, bestScore)) {

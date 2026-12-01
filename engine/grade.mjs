@@ -1062,10 +1062,19 @@ for (const [id, pr] of Object.entries(state.pending)) {
   // player's tackles. Collected here so the second source can be asked what it
   // would have done with them — see crossCheck.
   const unknownTackles = [], gradedTackles = [];
+  const legAdj = new Map(), legPC = new Map();   // see liveNow, above
   // Taken BEFORE this match's legs are added to byKey, so the shift is the one the
   // app would have been using when these legs were offered, not one that has already
   // seen their outcome.
   const shiftsNow = learnShifts();
+  /* THE CORRECTIONS AS THE BUILDER WOULD HAVE USED THEM. shiftsNow is the raw
+     measurement, ungated, which is what abTally wants. This is the gated set —
+     only the keys whose own walk-forward A/B has earned them — and it is what
+     the live engine actually prices with. Recomputed per match like shiftsNow
+     above it and for the same reason: this match's own legs are not in it yet,
+     so the correction is the one the app would have been using when these legs
+     were offered, not one that has already seen how they turned out. */
+  const liveNow = liveShifts(shiftsNow).live;
   for (const leg of pr.legs) {
     const r = HawkSettle.legResult(leg, f);
     if (r !== "won" && r !== "lost") {
@@ -1078,6 +1087,17 @@ for (const [id, pr] of Object.entries(state.pending)) {
     if (r !== "won" && r !== "lost") continue;   // didn't play, or no data
     const w = r === "won";
     legOut.set(leg.id, w); legP.set(leg.id, leg.p);
+    /* What this leg's correction does to it, as a multiplier. The engine
+       applies a correction exactly this way — `leg.adj` rescales the leg and
+       the ticket maths multiplies the adjustments — so a ticket's corrected
+       chance is its raw chance times the product of these. */
+    {
+      const k = HAWK.learnKey(leg.id, leg.market), f = k ? liveNow[k] : null;
+      if (f && leg.p > 0 && leg.p < 1) {
+        const pc = applyFit(leg.p, f);
+        if (pc > 0 && pc < 1) { legAdj.set(leg.id, pc / leg.p); legPC.set(leg.id, pc); }
+      }
+    }
     // the same leg under Bet365's two settling rules
     const rv = HawkSettle.legResult(leg, f, { earlyPayout: true, subOn: true });
     legOutEP.set(leg.id, rv === "won" ? true : rv === "lost" ? false : w);
@@ -1374,6 +1394,39 @@ for (const [id, pr] of Object.entries(state.pending)) {
       const p = +t.p || 0, b365 = +t.b365 || 0;
       graded++;
       B.n++; B.p = +(B.p + p).toFixed(4); if (w) B.won++;
+      /* …AND AGAIN WITH THE CORRECTIONS APPLIED, on the same tickets and the
+         same skip rule, so the two tallies differ only in the chance.
+
+         THE QUESTION THIS EXISTS TO ANSWER. The board grades the raw model on
+         purpose — grade.mjs calls setLearning({}) so the record measures the
+         model and not model-plus-correction — and on that record a ticket is
+         over-stated by about 2.2% a LEG, compounding: measured 2026-12-01 over
+         13,905 graded tickets, two legs landed 0.968 of what was said, three
+         0.935, four 0.915, five 0.862, which is 0.984 / 0.978 / 0.978 / 0.971
+         a leg. Five legs come out 14% over.
+
+         What that does NOT say is whether the builder's own number is still
+         over-stated, because ten markets carry a correction and those shrink
+         per leg and compound the same way. So the raw figure cannot be
+         subtracted off — it would double-count on half the board — and nobody
+         has ever measured the corrected ticket. abTally does exactly this for
+         a LEG; this is the same thing for the thing you actually bet.
+
+         Recording only. The clamp is applied to the corrected chance too,
+         because evaluate() caps a ticket at its smallest leg and a corrected
+         ticket has to be capped at its smallest CORRECTED leg or the two
+         tallies would differ by more than the correction. */
+      {
+        const L = (B.live ||= { n: 0, won: 0, p: 0, byLegs: {} });
+        const ratio = ids.reduce((a, i) => a * (legAdj.get(i) ?? 1), 1);
+        const floor = Math.min(...ids.map((i) => legPC.get(i) ?? legP.get(i)));
+        const pc = Math.min(p * ratio, floor);
+        if (pc > 0 && pc < 1) {
+          L.n++; L.p = +(L.p + pc).toFixed(4); if (w) L.won++;
+          const cell = (L.byLegs[t.n || ids.length] ||= { n: 0, p: 0, won: 0 });
+          cell.n++; cell.p = +(cell.p + pc).toFixed(4); if (w) cell.won++;
+        }
+      }
       /* …and again under the Vault's rules, on the SAME tickets and the same
          skip rule, so the two tallies differ only in how a leg settles. */
       {
@@ -1697,6 +1750,22 @@ console.log(`[grade] recorded ${builtTickets} builder ticket(s) across ${predict
        Everything after the throw never executed: the closing-line report, the
        de-margining A/B and the money ledger. None of those three has ever
        printed. Found 2026-12-01 by audit. */
+    /* Raw against corrected, by leg count — the two lines that say whether the
+       per-leg over-statement survives the corrections the builder actually
+       uses. Printed side by side because the comparison is the whole point;
+       either column alone says nothing. */
+    if (B.live && B.live.n >= 200) {
+      const rel = (c) => (c.p > 0 ? c.won / c.p : 0);
+      console.log(`[grade]   THE TICKET, RAW AGAINST CORRECTED (${B.live.n} tickets):`);
+      for (const k of Object.keys(B.byLegs).sort((a, b) => +a - +b)) {
+        const r = B.byLegs[k], l = (B.live.byLegs || {})[k];
+        if (!r || !r.n || !l || !l.n) continue;
+        const rr = rel(r), lr = rel(l);
+        console.log(`[grade]     ${k} legs  raw said ${(100 * r.p / r.n).toFixed(1)}% landed ${(100 * r.won / r.n).toFixed(1)}% (${rr.toFixed(3)})`
+          + `   corrected said ${(100 * l.p / l.n).toFixed(1)}% (${lr.toFixed(3)})`
+          + `   ${Math.abs(lr - 1) < Math.abs(rr - 1) ? "closer" : "no better"}`);
+      }
+    }
     for (const [k, c] of Object.entries(B.byOpen)) if (c.n) console.log(`[grade]   opened ${k}: ${c.n} tickets  ${pct(c)}${ret(c)}`);
     console.log(`[grade]   the smallest-leg clamp bound on ${B.clamped} of ${B.n}`);
   } else {

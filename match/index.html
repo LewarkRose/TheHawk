@@ -1616,6 +1616,33 @@
           String(String(AB[k]) === String(v))}">${esc(t)}</button>`).join("")}</div>
       ${hint ? `<div class="hint">${esc(hint)}</div>` : ""}</div>`;
     // a number you nudge rather than pick from a list of nine
+    /* WHAT A LEG COSTS, AT THE CONTROL THAT SETS HOW MANY YOU GET.
+
+       The verdict panel has always said it — "your own 4-leg builders have cost
+       17%" — but it says it after the ticket is built, which is after the
+       decision. This is the number at the dial.
+
+       Measured, not asserted: 13,905 graded tickets on the board return
+       0.834 / 0.733 / 0.664 / 0.613 per euro staked at two, three, four and
+       five legs. About eight points a leg, and it is the largest single lever
+       on what you keep — larger than any edge the research found anywhere.
+
+       Under the PAIR of steppers rather than inside one of them: `.two` is a
+       two-column grid in a rail about 300px wide, so a cell is ~140px and a
+       sentence put in there came out one word per line. It describes the leg
+       stepper and sits directly beneath it, full width.
+
+       Phrased as the cost rather than as advice. The engine still builds
+       whatever you ask for. */
+    const LEG_BACK = { 2: 0.834, 3: 0.733, 4: 0.664, 5: 0.613 };
+    const legCost = (n) => {
+      const here = LEG_BACK[Math.min(5, Math.max(2, n))];
+      if (!here) return "";
+      const two = LEG_BACK[2];
+      return n <= 2 ? `<em class="stepnote">keeps <b>${(100 * here).toFixed(0)}p</b> of every euro — the most of any shape</em>`
+        : `<em class="stepnote">keeps <b>${(100 * here).toFixed(0)}p</b> of every euro${
+            n >= 5 ? "+" : ""} · <b>${Math.round(100 * (two - here))}p less</b> than two legs</em>`;
+    };
     const step = (k, lo, hi, word) => `<div class="step">
       <button type="button" data-abstep="${k}" data-d="-1" aria-label="Fewer">−</button>
       <b>${AB[k]} ${esc(word)}</b>
@@ -1662,6 +1689,7 @@
         + "Over 979,090 graded legs HAWK runs 1.4 to 2.0 points high between 50% and 80%, "
         + "so a 60% floor has been landing about 58%.")}
       <div class="two">${step("maxLegs", 2, 12, "legs")}${step("options", 2, 8, "options")}</div>
+      ${legCost(+AB.maxLegs || 0)}
       <div class="tog">
         <button type="button" data-sw="priced" aria-pressed="${String(!!AB.priced)}">${esc(S.book)}-priced · no props</button>
         <button type="button" data-sw="favourite" aria-pressed="${String(!!AB.favourite)}">Favourite first</button>

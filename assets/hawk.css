@@ -807,6 +807,12 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
    live and vault all use those, and only the `.rbuild `-prefixed copies —
    sixteen rules across three places, including a media query — matched
    nothing. */
+/* The measured cost of a leg, under the leg stepper. Quiet and on its own
+   line: it is a fact about the shape you are choosing, not a warning, and the
+   builder will still build whatever you ask for. */
+.stepnote{display:block;margin:9px 0 2px;font-style:normal;
+  font:400 10.5px/1.5 var(--sans);color:var(--faint);letter-spacing:.01em}
+.stepnote b{font-weight:600;color:var(--muted)}
 /* the preset prices as pills */
 .rbuild .opts button,.rbuild .aim{border-radius:999px}
 .rbuild .fold.bare{border-bottom:0;padding-bottom:0}

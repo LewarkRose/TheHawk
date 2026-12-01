@@ -337,7 +337,14 @@
     <p class="note">The backup is a plain JSON file holding every bet and your bankroll — the same
       format the old site writes, so either can read the other's. <b>Restoring replaces everything
       in this browser</b>, so a backup is downloaded first, automatically.</p>
-    <p class="note" id="bkOut"></p>
+    <!-- bkFile, not bkOut. This line carried the same id as the one in
+         the "Set the bankroll" fold further up, and $() returns the FIRST
+         match — so every message this panel writes landed in a different fold,
+         usually collapsed. Download a backup and nothing visibly happened;
+         pick an unreadable file and the error "That file isn't readable JSON"
+         went somewhere you were not looking, on the one control that replaces
+         your entire Vault. Found 2026-12-01 in the Vault audit. -->
+    <p class="note" id="bkFile"></p>
   </div>
 </details>
 
@@ -1154,7 +1161,9 @@ ${says}
     try { const v = localStorage.getItem(`hawk.${k}`); return v === null ? dflt : JSON.parse(v) !== false; }
     catch { return dflt; }
   };
-  const subOnPref = () => rule("subOn");
+  /* `subOnPref` lived here — `() => rule("subOn")` — with no caller: the two
+     places that need it read `rule("subOn")` directly. Removed 2026-12-01 in
+     the Vault audit. */
 
   function paintRules() {
     const box = $("#rules");
@@ -1774,15 +1783,15 @@ ${says}
 
   function exportBackup() {
     download(`hawk_backup_${stamp()}.json`, backupText());
-    $("#bkOut").textContent = `Downloaded ${plural(S.bets.length, "ticket")} and a ${money(S.bank)} bankroll.`;
+    $("#bkFile").textContent = `Downloaded ${plural(S.bets.length, "ticket")} and a ${money(S.bank)} bankroll.`;
   }
 
   async function importBackup(file) {
     let data;
     try { data = JSON.parse(await file.text()); }
-    catch { $("#bkOut").textContent = "That file isn't readable JSON."; return; }
+    catch { $("#bkFile").textContent = "That file isn't readable JSON."; return; }
     const bets = Array.isArray(data) ? data : data.bets;
-    if (!Array.isArray(bets)) { $("#bkOut").textContent = "No bets in that file."; return; }
+    if (!Array.isArray(bets)) { $("#bkFile").textContent = "No bets in that file."; return; }
     const bank = Number.isFinite(+data.bankroll) ? +data.bankroll : S.bank;
     if (!confirm(`Replace this browser's Vault with ${bets.length} tickets and a €${(+bank).toFixed(2)} bankroll?\n\n`
       + `Your current ${S.bets.length} tickets will be downloaded as a backup first.`)) return;
@@ -1791,7 +1800,7 @@ ${says}
     S.bets = bets; S.bank = bank;
     if (!save()) return;
     draw();
-    $("#bkOut").textContent = `Restored ${plural(bets.length, "ticket")}. Your previous Vault was downloaded first.`;
+    $("#bkFile").textContent = `Restored ${plural(bets.length, "ticket")}. Your previous Vault was downloaded first.`;
   }
 
   /* -------------------------------------------------------------- events */

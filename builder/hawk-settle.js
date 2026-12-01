@@ -57,7 +57,27 @@
      zeros are real results that must still settle. Only a field omitted for
      everyone who played means nobody was counting, and then the honest answer
      is that the leg cannot be judged -- which grade.mjs skips and the Vault
-     leaves open, rather than recording a loss that never happened. */
+     leaves open, rather than recording a loss that never happened.
+
+     MEASURED 2026-12-01, because an audit raised the obvious worry: a goalless
+     match has nobody with a goal, so does this void every "to score" leg -- all
+     of them guaranteed LOSERS -- and bias the record upward?
+
+     It does not. 3,113 players with 60+ minutes, across 368 finished matches in
+     30 competitions, counting how often each field has a row at all:
+
+       Goals, Assists, Total Shots, Fouls Made, Was Fouled, Offsides
+         a row on all 3,113, and 90% / 92% / 45% / 44% / 46% / 89% of those
+         rows say zero. The feed writes the zero. So countedIn is true in a
+         0-0 and the losers settle as losses.
+       Shots On Target (853 rows) and Tackles Won (1,584 rows)
+         NOT ONE row anywhere says zero. Those two are omitted exactly when the
+         value is zero, so a missing row means he had none and countOf's 0 is
+         the right answer, not a guess.
+
+     At match level the guard fired on 11 of 368 matches (3.0%) -- all of them
+     thin-feed cup ties with no per-player box score at all, which is the case
+     it was built for. Goals and Assists: 0 of 368. */
   function countedIn(f, field) {
     for (const sd of ["home", "away"]) {
       for (const p of (f.players && f.players[sd]) || []) {

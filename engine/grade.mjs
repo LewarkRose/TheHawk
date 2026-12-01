@@ -664,7 +664,11 @@ function abTally(shifts, leg, w) {
 //       real minutes from the second source before a leg counts, and records the
 //       exclusions in `noMinutes` so the explanation can be checked rather than
 //       assumed: if that counter lands near the settleable one, this was the cause.
-const SOURCE_VERSION = 4;
+/* 5 (2026-12-01): the rescue's two halves were counted over different sets of
+   matches -- `graded` in the main leg loop, which sees every graded match, and
+   `saidN` inside crossCheck, which returns before counting anything when
+   FotMob cannot find the fixture. Everything counted under 4 mixed them. */
+const SOURCE_VERSION = 5;
 const SRC_FIELDS = ["shots", "sot", "tackles", "fouled", "fouls", "offsides", "saves", "minutes"];
 const newSources = () => ({
   ver: SOURCE_VERSION, matches: 0, resolved: 0, ambiguous: 0, players: 0, unmatched: 0,
@@ -709,7 +713,7 @@ const readS365 = (key, raw) => {
   const m = /^\s*(\d+(?:\.\d+)?)/.exec(String(raw));
   return m ? +m[1] : null;
 };
-async function crossCheck(pr, f, unknownTackles) {
+async function crossCheck(pr, f, unknownTackles, gradedTackles) {
   const S = (T.sources ||= newSources());
   if ((S.ver || 1) !== SOURCE_VERSION) Object.assign(S, newSources());
   S.matches++;
@@ -720,6 +724,13 @@ async function crossCheck(pr, f, unknownTackles) {
   } catch { /* a FotMob outage must never stop a match grading */ }
   if (!fm) { if (!hit) S.ambiguous++; return; }
   S.resolved++;
+  // Now, and only now: this match has a FotMob reading, so its graded tackles
+  // legs belong to the same population as its discarded ones.
+  for (const g of gradedTackles || []) {
+    S.rescue.graded = (S.rescue.graded || 0) + 1;
+    if (g.won) S.rescue.gradedWon = (S.rescue.gradedWon || 0) + 1;
+    S.rescue.gradedSaid = +((S.rescue.gradedSaid || 0) + g.p).toFixed(3);
+  }
   for (const side of ["home", "away"]) {
     const index = FotMob.byLastName(fm[side]);
     for (const p of (f.players || {})[side] || []) {
@@ -1050,7 +1061,7 @@ for (const [id, pr] of Object.entries(state.pending)) {
   // Tackles legs that could not be graded because 365Scores never named the
   // player's tackles. Collected here so the second source can be asked what it
   // would have done with them — see crossCheck.
-  const unknownTackles = [];
+  const unknownTackles = [], gradedTackles = [];
   // Taken BEFORE this match's legs are added to byKey, so the shift is the one the
   // app would have been using when these legs were offered, not one that has already
   // seen their outcome.
@@ -1072,13 +1083,19 @@ for (const [id, pr] of Object.entries(state.pending)) {
     legOutEP.set(leg.id, rv === "won" ? true : rv === "lost" ? false : w);
     abTally(shiftsNow, leg, w);
     slopeTally(shiftsNow, leg, w);
-    // Tackles legs that DID grade, over the same matches as the discarded ones.
-    if (/^p:(home|away):\d+:tackles\d*$/.test(leg.id || "") && leg.p > 0 && leg.p < 1) {
-      const R = ((T.sources ||= newSources()).rescue);
-      R.graded = (R.graded || 0) + 1;
-      if (w) R.gradedWon = (R.gradedWon || 0) + 1;
-      R.gradedSaid = +((R.gradedSaid || 0) + leg.p).toFixed(3);
-    }
+    /* Tackles legs that DID grade. HELD, not counted, and handed to crossCheck
+       to be folded in only if FotMob actually resolved this match.
+
+       It used to count here, in the main leg loop, which runs for EVERY graded
+       match -- while the discarded half it is compared against is counted inside
+       crossCheck, which returns early when FotMob has no match for the fixture.
+       So the two halves spanned different populations and the report said "over
+       the same matches" anyway. The comment at newSources says this was fixed
+       after three mismatched-denominator bugs in two days; it was not. Found
+       2026-12-01 by audit. SOURCE_VERSION bumped, because what is on the board
+       was counted the old way. */
+    if (/^p:(home|away):\d+:tackles\d*$/.test(leg.id || "") && leg.p > 0 && leg.p < 1)
+      gradedTackles.push({ p: leg.p, won: w });
     n++; said += leg.p; if (w) won++;
     tally(T.byMarket[leg.market] ||= { n: 0, p: 0, won: 0 }, leg.p, w);
     // HAWK vs the closing line on this exact leg (see closingChance above).
@@ -1108,6 +1125,28 @@ for (const [id, pr] of Object.entries(state.pending)) {
       const cl = pr.league
         ? ((T.clvLeague ||= {})[pr.league] ||= { n: 0, hawk: 0, market: 0, p: 0, q: 0, won: 0, oneSided: 0 })
         : null;
+      /* WHAT `oneSided` IS, AND WHY CORRECT SCORE LIVES IN IT FOREVER.
+
+         365Scores publishes each correct score as its own line type 126 with a
+         single option, "Yes" -- 42 separate keys on one match, checked live
+         2026-12-01, with no "any other score" catch-all. closingChanceFor needs
+         two options at a line to divide by, so every one of those legs lands
+         here and clv["Correct Score"] can never increment. 5,410 legs so far.
+
+         It is tempting to de-margin ACROSS the 42 keys instead, and it would be
+         wrong in HAWK's favour. Those 42 prices sum to 1.483 of implied chance
+         on the match measured, and the scores they cover are not every score --
+         5-0 and 6-2 are simply absent. Normalising to 1 over an incomplete
+         partition inflates every q by the missing tail. A correct-score leg
+         nearly always LOSES, and an inflated q on a loser scores WORSE on
+         Brier, so the market would be handicapped and HAWK would read better
+         than it is. Doing it fairly means renormalising HAWK's own grid over
+         the same 42 scores, and a graded leg carries only its own chance.
+
+         So it stays excluded from the forecast comparison, deliberately. What
+         it does NOT have to be excluded from is the money, which needs the
+         price and the outcome and no de-margining at all -- see the ledger's
+         oneSided cells below. */
       if (!cc.demargined) { c.oneSided++; if (cl) cl.oneSided++; }
       else {
         const o = w ? 1 : 0;
@@ -1157,17 +1196,35 @@ for (const [id, pr] of Object.entries(state.pending)) {
       // The money ledger (see EV_BANDS). Same legs as the closing-line block, so
       // the two can be read against each other: one says whether HAWK forecast
       // better, this says whether that was worth anything.
-      if (cc.demargined && cc.price > 1) {
+      if (cc.price > 1) {
         const o = w ? 1 : 0, edge = leg.p * cc.price - 1;
         const E = (T.ev ||= newEv());
         const put = (cell) => {
           cell.n++; cell.won += o; cell.stake++; cell.said += leg.p; cell.q += cc.q;
           if (o) cell.back = +(cell.back + cc.price).toFixed(3);
         };
-        E.n++;
-        const eb = E.bands.find((b) => edge >= b.lo && edge < b.hi);
+        /* TWO LEDGERS, NOT ONE, AND THEY NEVER MIX.
+
+           The main one keeps the `cc.demargined` gate it has always had, so it
+           stays leg-for-leg the same population as the closing-line block above
+           and the two can still be read against each other: one says whether
+           HAWK forecast better, the other whether that was worth anything.
+
+           But that gate was also throwing away every leg the book prices as a
+           one-option line -- 5,410 correct scores and counting -- and the money
+           question does not need de-margining at all. It needs the price you
+           would have been paid and whether it landed, and both are right here.
+           So those legs get their own bands rather than the bin. Separate
+           because they are a different kind of bet (long prices, a market with
+           a 48% book), and pooling them would move the headline for reasons
+           that have nothing to do with HAWK being right. Added 2026-12-01; no
+           EV_VERSION bump, because nothing already counted changes. */
+        const side = cc.demargined ? E
+          : (E.oneSided ||= { n: 0, bands: EV_BANDS.map(([lo, hi]) => ({ lo, hi, ...newEvCell() })), byMarket: {} });
+        side.n++;
+        const eb = side.bands.find((b) => edge >= b.lo && edge < b.hi);
         if (eb) put(eb);
-        const mk = (E.byMarket[leg.market] ||= { all: newEvCell(), pos: newEvCell() });
+        const mk = (side.byMarket[leg.market] ||= { all: newEvCell(), pos: newEvCell() });
         put(mk.all);
         if (edge >= E.minEdge) put(mk.pos);
       }
@@ -1379,7 +1436,7 @@ for (const [id, pr] of Object.entries(state.pending)) {
   // does may cost a match its grade. Only for matches with player legs — a match
   // with none has nothing to cross-check and the fetch would be wasted.
   if ((f.players || {}).home) {
-    try { await crossCheck(pr, f, unknownTackles); }
+    try { await crossCheck(pr, f, unknownTackles, gradedTackles); }
     catch (e) { console.log(`[grade] cross-check skipped for ${id}: ${e.message}`); }
     // Third source, its own try/catch for the same reason: a reader may never cost
     // a match its grade, and one source being down must not take the other with it.
@@ -1836,6 +1893,24 @@ console.log(`[grade] recorded ${builtTickets} builder ticket(s) across ${predict
     }
   } else {
     console.log(`[grade] money ledger: ${E.n} priced leg(s) so far, need 200`);
+  }
+  // The legs the forecast block cannot score: one-option lines, almost all of
+  // them correct scores. Reported apart from the headline on purpose.
+  const O = E.oneSided;
+  if (O && O.n) {
+    console.log(`[grade] money ledger, ONE-SIDED lines (correct score and the like) over ${O.n} leg(s)`
+      + ` — priced but never de-marginable, so they are in no forecast comparison:`);
+    if (O.n >= 200) {
+      for (const b of O.bands.filter((x) => x.n)) {
+        const lbl = `${b.lo <= -9 ? "   <" : (100 * b.lo).toFixed(0)}${b.lo <= -9 ? "" : "%"} to ${b.hi >= 9 ? "+∞" : `${(100 * b.hi).toFixed(0)}%`}`;
+        console.log(`[grade]   edge ${lbl.padStart(14)}  ${String(b.n).padStart(6)} legs   `
+          + `won ${String(b.won).padStart(5)} vs ${b.said.toFixed(1).padStart(7)} expected   returns ${roi(b).padStart(7)}`);
+      }
+      for (const [m, c] of Object.entries(O.byMarket).filter(([, x]) => x.all.n >= 100))
+        console.log(`[grade]     ${m.padEnd(26)} ${String(c.all.n).padStart(5)} legs  ${roi(c.all).padStart(7)}`);
+    } else {
+      console.log(`[grade]   need 200 before this says anything.`);
+    }
   }
 }
 process.exit(0);   // the engine's timers shouldn't keep the job alive

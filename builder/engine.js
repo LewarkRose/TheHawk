@@ -4543,9 +4543,30 @@
                   // the match card and the consistency gate
                   derbyOf, DERBIES, DERBY_CARD_FACTOR, recentGames,
                   // a scan runs a lighter simulation than opening a match does, and the
-                  // page says so rather than letting both be called "12,000 sims"
+                  // page says so rather than letting both be called "12,000 sims".
+                  // The match page hardcoded "12,000" for a year regardless; from
+                  // 2026-12-01 it reads N_SIMS, which is what this is for.
                   N_SIMS, SCAN_SIMS,
-                  scores, matchReport, ticketLive, gameEvents, halfStats, readLeg, isPlayerText, nameSimilarity, kambiLive, tables,
+                  scores, matchReport, ticketLive, gameEvents, nameSimilarity, kambiLive, tables,
+                  /* NOTHING IN THE REPO CALLS ANY OF THESE, NOR legPrices AND
+                     livePrices on the first line above. Audited 2026-12-01 across
+                     every page and script:
+
+                       startScan / scanStatus / stopScan   — scan the day's card for
+                         value. Its only internal caller chain is autoTop and autoBest,
+                         which nothing else uses either, so the whole subsystem is
+                         unreachable.
+                       startMonster / monsterStatus / stopMonster — build an acca
+                         across matches. The acca page exists and is hand-built only.
+                       halfStats, readLeg, isPlayerText, legPrices, livePrices — four
+                         readers and a parser with no caller.
+
+                     They are kept, not deleted: each is a finished feature v1's builder
+                     page drove, that page went in c11efe0, and the engine half still
+                     works. Deleting them is a decision about what HAWK should do, which
+                     is not a decision an audit gets to make quietly. What was wrong was
+                     that the file read as though they were in use. */
+                  halfStats, readLeg, isPlayerText,
                   startMonster, monsterStatus: () => jobStatus(monster), stopMonster: () => { monster.stop = true; return jobStatus(monster); },
                   startScan, scanStatus: () => jobStatus(scan), stopScan: () => { scan.stop = true; return jobStatus(scan); },
                   meta: () => data("meta.json"),

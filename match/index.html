@@ -117,8 +117,11 @@
            they are the two things always worth seeing without asking. -->
       <div id="numWrap" hidden>
         <div class="mtot" id="mtot"></div>
-        <p class="note" id="numNote">Across 12,000 simulations — the numbers every goals, corners
-          and cards leg on this page is priced from.</p>
+        <!-- filled from HAWK.N_SIMS: the engine exports it precisely so this
+             line cannot drift from the number of simulations actually run, and
+             this was hardcoded "12,000" anyway. Found 2026-12-01 by audit. -->
+        <p class="note" id="numNote">The numbers every goals, corners and cards leg on this
+          page is priced from.</p>
       </div>
 
 <!-- THE MATCHUP. Every expected number on this page is one side's attack
@@ -483,18 +486,53 @@
        Counted from his STARTS where he has three or more, because a cameo
        says almost nothing about a starter; `basis` says which it used. Under
        three games it is not shown at all rather than shown as "1/1". */
+    /* RED MEANS THE BUILDER MARKS IT DOWN, NOT "HE MISSES A LOT".
+
+       Both chips coloured on the raw rate: under 40% was red. The builder does
+       not judge form that way and never has -- engine.js scores a leg against
+       the noise in a handful of games, because "0 of his last 6" against a 25%
+       chance is completely ordinary (a 25% leg misses six in a row 18% of the
+       time) while "1 of his last 8" against 70% means something. Scored in
+       points those look two apart; scored against their own standard error
+       they are -1.4 and -3.6.
+
+       So a 3-in-10 leg HAWK prices at 30% was painted RED beside a builder
+       quietly preferring it. engine.js exports formZ and formPenalty with the
+       comment "one definition ... two thresholds would put a warning on a leg
+       the builder was busy preferring. That is this app's most common bug" --
+       and the page had its own thresholds anyway. Found 2026-12-01 by audit.
+
+       Red now means exactly what the builder means by it: formPenalty below 1,
+       his record arguing with this chance. Green still needs a strong record,
+       so a thin one cannot read as a clean bill of health; everything else is
+       amber. The numbers in the chip are untouched. */
+    const formTone = (l) => {
+      const H = window.HAWK || {};
+      const pen = typeof H.formPenalty === "function" ? H.formPenalty(l) : 1;
+      if (pen < 1) return "r";
+      return (l.games ? l.hits / l.games : 0) >= 0.7 ? "g" : "a";
+    };
+    const formWhy = (l) => {
+      const H = window.HAWK || {};
+      const z = typeof H.formZ === "function" ? H.formZ(l) : null;
+      const base = `Hit in ${l.hits} of his last ${l.games}.`;
+      if (z == null) return `${base} Too few games to weigh against HAWK's ${pct(l.p, 0)}.`;
+      if (z < (H.FORM_HARD_Z ?? -3)) return `${base} Far below the ${pct(l.p, 0)} HAWK gives him — the builder marks this leg down hardest.`;
+      if (z < (H.FORM_SOFT_Z ?? -2)) return `${base} Below the ${pct(l.p, 0)} HAWK gives him by more than chance explains — the builder marks it down.`;
+      return `${base} In line with the ${pct(l.p, 0)} HAWK gives him, once a short record's noise is allowed for.`;
+    };
+
     const hitChip = (l) => {
       if (!l.recent || !l.recent.length || !(l.games >= 3)) return "";
       const r5 = l.recent.slice(0, 5);
       const h5 = r5.filter((v) => v >= l.threshold).length;
-      const rate = l.hits / l.games;
-      const tone = rate >= 0.7 ? "g" : rate >= 0.4 ? "a" : "r";
+      const tone = formTone(l);
       const unit = l.basis === "starts" ? "starts" : "games";
       const text = l.games > 5
         ? `L5 ${h5}/${r5.length} · L${l.games} ${l.hits}/${l.games}`
         : `L${l.games} ${l.hits}/${l.games}`;
       return ` <span class="hr ${tone}" data-hist="${esc(l.id)}" role="button" tabindex="0"
-        title="Hit in ${l.hits} of his last ${l.games} ${unit}. Click for the games behind it.">${text}</span>`;
+        title="${esc(formWhy(l).replace("games.", unit + "."))} Click for the games behind it.">${text}</span>`;
     };
 
     const row = (l) => {
@@ -739,9 +777,7 @@
 
     const chip = (l) => {
       if (!l.recent || !l.recent.length || !(l.games >= 3)) return `<span class="hr low">no record</span>`;
-      const rate = l.hits / l.games;
-      const tone = rate >= 0.7 ? "g" : rate >= 0.4 ? "a" : "r";
-      return `<span class="hr ${tone}">${l.hits}/${l.games}</span>`;
+      return `<span class="hr ${formTone(l)}" title="${esc(formWhy(l))}">${l.hits}/${l.games}</span>`;
     };
 
     pcardOpen(leg.player, `
@@ -908,6 +944,11 @@
     lineups(m);
     meta(m);          // after lineups: it moves the bell and the table button in
     warns(m);         // and the caveats on everything above, if there are any
+    {
+      const n = (window.HAWK || {}).N_SIMS, note = $("#numNote");
+      if (n > 0 && note) note.textContent = `Across ${n.toLocaleString()} simulations — `
+        + `the numbers every goals, corners and cards leg on this page is priced from.`;
+    }
     markets();
     slip();
     // after the page, not before it — each costs a request per match

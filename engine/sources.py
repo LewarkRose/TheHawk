@@ -67,8 +67,21 @@ COMPETITIONS = {
     "Swiss Super League": dict(s365=95, fd="SWZ", pm="12319"),
     "Danish Superliga": dict(s365=119, fd="DNK", pm="10363"),
     "Allsvenskan": dict(s365=122, fd="SWE", pm="11637"),
-    # Added 2026-11-01, on request. No football-data code, so its team ratings
-    # come from 365Scores results the way Saudi Pro League's do.
+    # Added 2026-11-01, on request. NO FOOTBALL-DATA CODE, AND THEREFORE NO TEAM
+    # RATINGS AT ALL. This said ratings "come from 365Scores results the way
+    # Saudi Pro League's do"; there is no such path for either of them, and that
+    # was measured on 2026-12-02. profile_from_365 is reached only inside
+    # build_data's `for code in sorted(codes_needed)`, and codes_needed is built
+    # from each fixture's football-data codes — a Maltese fixture carries
+    # fd {home: None, away: None}, so it contributes no code, no profile is
+    # written, and builder/engine.js loads none either (it asks for a profile
+    # only `if (fd.home)`). meta.json's ratings.s365 has read 0 every run.
+    #
+    # So lamModel is null on every Maltese match and marketW is 1: HAWK's number
+    # IS the bookmakers', exactly as for an international. The same is true of
+    # the Saudi Pro League and of the FA Trophy below — those three are the only
+    # fd=None competitions in this table. Worth knowing before reading a Maltese
+    # price as HAWK's opinion, because it is not one.
     #
     # 365Scores publishes no lineups for Malta at all — zero members, so no
     # minutes, no player stats, nothing for s365_players to return. Its
@@ -92,10 +105,18 @@ COMPETITIONS = {
     # league it does not carry cannot be switched on here. Re-check the country
     # listing (countries=93) before concluding it is still missing.
     "Maltese Premier League": dict(s365=5653, fd=None, pm=None),
-    # Malta's cup, added 2026-11-01. It is where the Challenge League clubs are
-    # reachable: Sirens, Swieqi, Żebbuġ Rangers and Vittoriosa Stars all play in
-    # it even though their league is not in the feed. Same 12 team stats as the
-    # Premier League and the same absence of lineups, so team markets only.
+    # Malta's cup, added 2026-11-01. It was described here as the place the
+    # Challenge League clubs become "reachable" — Sirens, Swieqi, Żebbuġ Rangers,
+    # Vittoriosa Stars. They are reachable only in the sense that they appear in
+    # the fixture list. None of them is in malta.TEAM_365, none has a profile,
+    # and fd=None means no ratings for anybody here, so a tie against one of
+    # them is priced off the book alone. Read the note on the Premier League
+    # above before treating any of this as HAWK's own view.
+    #
+    # What IS now collected is the mapped side: engine/malta.py walks this
+    # competition as well as the league (it did not until 2026-12-02), so a
+    # Premier League club's cup minutes, goals and cards join its league record
+    # under one playerId. On 18 Dec that is 11 of the 15 round-of-32 ties.
     "Maltese FA Trophy": dict(cup=True, s365=6248, fd=None, pm=None),
     # Second tier — the Championship only. League One, 2. Bundesliga, Serie B,
     # LaLiga 2 and Ligue 2 were removed on 2026-10-31: HAWK covers the leagues it

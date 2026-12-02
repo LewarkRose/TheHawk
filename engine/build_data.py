@@ -663,6 +663,11 @@ def main(out_dir):
     # Only clubs already in squad_ids are touched: a club with no upcoming
     # fixture needs no file, and inventing one would walk off the end of
     # prev_players. Fails soft and shares the player budget's deadline.
+    #
+    # Both Maltese competitions, league and FA Trophy: malta.COMPETITIONS is the
+    # default and the call deliberately does not name one, so adding a third
+    # Maltese competition needs no change here. The cup had been unwired since
+    # it was added on 1 Nov 2026 — see the note on malta.COMPETITIONS.
     malta_got = 0
     try:
         malta_cids = [c for c in malta.TEAM_365.values() if c in history]

@@ -50,6 +50,18 @@ import sources
 
 MALTA_PREMIER = 58539          # competitionTypeId: "VBET Malta Premier"
 MALTA_FA_TROPHY = 58545        # "Meridianbet FA Trophy" — 365Scores 6248
+# Both, because a Maltese player's record is his record. The cup was added to
+# sources.COMPETITIONS on 1 Nov 2026 and this constant was written the same day
+# and then passed to NOTHING for a month: player_history defaulted to the league
+# alone, so graded.json carried byLeague["Maltese FA Trophy"] = null while the
+# Premier League had 19 matches. The federation serves the cup perfectly well
+# (/competitions/58545/pastMatches, and its /lineup returns the same fields as
+# a league tie's despite isLineupAvailable saying false on every one of them).
+#
+# The join is by playerId inside the walk below, so a man's league and cup
+# matches land in ONE record. Merging the two competitions afterwards by NAME
+# would have been the weaker join and is the mistake this ordering avoids.
+COMPETITIONS = (MALTA_PREMIER, MALTA_FA_TROPHY)
 # Also published here and deliberately not used: BOV Challenge League (2601248).
 # Malta's second tier does exist, at the federation. HAWK still cannot carry it,
 # because a match page is built on a 365Scores fixture and a Bet365 price and it
@@ -186,8 +198,14 @@ def _played(player, events):
 
 def match_rows(match):
     """One match -> {365Scores competitor id: [player row, ...]}, or None if the
-    line-up could not be read. A match whose clubs are not both mapped is
-    skipped rather than guessed at."""
+    line-up could not be read.
+
+    Each SIDE is kept or dropped on its own: a club with no TEAM_365 mapping is
+    skipped and the other one still counts. The docstring here used to claim a
+    match was skipped unless BOTH clubs were mapped, which the loop has never
+    done — and the cup is where the difference bites, because every tie bar one
+    on 18 Dec is a mapped Premier League club against an unmapped minnow. The
+    minnow's eleven is not guessed at; it is simply not recorded."""
     lineup = sources.mfa_lineup(match["id"])
     if not lineup:
         return None
@@ -235,12 +253,14 @@ def match_rows(match):
     return out or None
 
 
-def player_history(known=(), clubs=None, competition=MALTA_PREMIER, budget=None):
+def player_history(known=(), clubs=None, competitions=COMPETITIONS, budget=None):
     """{365Scores cid: {name: {"position", "matches": {ts: row}}}} — build_data's
     own history shape, so it merges with what is already on disk.
 
     `known` is the set of (cid, ts) already stored: a match in it is not fetched
-    again, so a full build costs 64 line-up calls once and a handful thereafter.
+    again, so a full build costs one line-up call per played match once and a
+    handful thereafter — 91 on 2026-12-02 (84 league, 7 cup), not the 64 this
+    said when only the league was walked.
     `budget` is a deadline in time.time() terms; running out stops the walk and
     leaves the rest for the next run, exactly as the 365Scores player walk does.
 
@@ -251,9 +271,17 @@ def player_history(known=(), clubs=None, competition=MALTA_PREMIER, budget=None)
     Returns (history, matches_fetched), because a count smuggled into the history
     dict under a reserved key is a trap for every caller that iterates club ids.
     """
-    matches = past_matches(competition)
-    if matches is None:
-        return None, 0
+    # The league is load-bearing and the cup is not: if the federation cannot be
+    # reached at all the caller must hear about it, but a cup feed that fails on
+    # its own must not cost HAWK the twelve clubs' league history.
+    matches = []
+    for comp in ((competitions,) if isinstance(competitions, int) else competitions):
+        part = past_matches(comp)
+        if part is None:
+            if comp == MALTA_PREMIER:
+                return None, 0
+            continue
+        matches.extend(part)
     history, by_pid, fetched = {}, {}, 0
     for match in matches:
         if budget and time.time() > budget:

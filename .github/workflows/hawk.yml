@@ -131,6 +131,8 @@ jobs:
           except Exception as e:
               m = {"alerts": ["data build"], "problems": [f"no meta.json ({e})"], "sources": {}}
           lines = ["## HAWK data health", ""]
+          # Cross-check sources that answered and resolved nothing. See below.
+          dead = []
           for name, s in (m.get("sources") or {}).items():
               lines.append(f"- {'✅' if s.get('ok') else '⚠️'} **{name}** — last worked {s.get('last_ok')}")
           h = m.get("health") or {}
@@ -206,6 +208,27 @@ jobs:
                                f"{e3.get('players', 0)} players compared")
                   lines.append(f"  - 365Scores silent on {sil} player-fields, {nz} of them NOT zero on ESPN"
                                + (f" ({100.0 * nz / sil:.2f}%)" if sil else " (nothing to read yet)"))
+              # A SOURCE THAT ANSWERS AND RESOLVES NOTHING.
+              # Every cross-check in grade.mjs fails soft on purpose — a source
+              # outage must never stop a match grading — so a dead one raises no
+              # error at all. The only trace is a counter in a published block
+              # that nothing reads, and the alert job below has only ever watched
+              # the PYTHON sources in meta.json. FotMob is the proof: it went
+              # behind a signed-header gate on 2 Dec 2026 and sat at resolved 0,
+              # ambiguous 16 until someone went looking. StatsHub was the same
+              # shape and cost ~8 minutes a run for a month.
+              #
+              # `noSlug` and `noComp` count competitions a source does not cover
+              # and are not failures, so they come out of the denominator — UEFA
+              # runs three competitions and most runs grade none of them.
+              # The floor of 10 keeps a quiet night from crying wolf.
+              for key, label, skip in (("sources", "FotMob", None),
+                                       ("espn", "ESPN", "noSlug"),
+                                       ("uefa", "UEFA", "noComp")):
+                  blk = g.get(key) or {}
+                  tried = (blk.get("matches") or 0) - ((blk.get(skip) or 0) if skip else 0)
+                  if tried >= 10 and not (blk.get("resolved") or 0):
+                      dead.append(f"{label} resolved 0 of {tried} match(es) it tried - source not answering")
           except Exception as e:
               lines.append(f"- Builder tickets: no reading ({e})")
           # Did grade.mjs actually run? Nothing else writes these three, data/ is
@@ -232,13 +255,15 @@ jobs:
               # hour was left by an earlier run and this one wrote nothing.
               if age > 60:
                   grading.append(f"grading ({fn} is {age:.0f} min old - this run did not rewrite it)")
+          lines.append(("- ⚠️ **Cross-check sources**: " + "; ".join(dead)) if dead
+                       else "- ✅ **Cross-check sources**: every source that was asked resolved something")
           lines.append(("- ⚠️ **Grading**: " + "; ".join(grading)) if grading
                        else "- ✅ **Grading**: graded.json, predictions.json and learn.json all written this run")
           lines += ["", *[f"- {x}" for x in m.get("problems", [])[:30]]]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
               f.write("\n".join(lines) + "\n")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
-              f.write(f"alerts={', '.join((m.get('alerts') or []) + grading)}\n")
+              f.write(f"alerts={', '.join((m.get('alerts') or []) + grading + dead)}\n")
           EOF
 
       - uses: actions/configure-pages@v6

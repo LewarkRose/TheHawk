@@ -641,8 +641,9 @@ _S365_STARTING, _S365_SUB = 1, 2
 _S365_PLAYER_STATS = {"minutes": "Minutes", "shots": "Total Shots", "sot": "Shots On Target",
                       "goals": "Goals", "xg": "Expected Goals", "assists": "Assists",
                       "xa": "Expected Assists", "fouls": "Fouls Made", "fouled": "Was Fouled",
-                      # "Tackles Won" is published as "won/made"; HAWK stores MADE,
-                      # the quantity the lines settle on. See the read below.
+                      # "Tackles Won" is published as "won/made" and HAWK stores the
+                      # WON half, which TACKLE_SCALE converts. See the read below
+                      # before changing that.
                       "tackles": "Tackles Won", "offsides": "Offsides", "saves": "Goalkeeper Saves"}
 
 
@@ -737,42 +738,38 @@ def s365_players(game_id):
             if minutes <= 0:
                 continue   # named, came on for nothing, or no stats published
             pid = m.get("id")
-            # TACKLES ARE THE ONE STAT READ AS A TOTAL, and getting that wrong
-            # made the model's tackle rate 1.43x too low for a month.
+            # DO NOT READ THE DENOMINATOR HERE. 365Scores publishes "Tackles Won"
+            # as "won/made" and _s365_count defaults to the NUMERATOR, so this
+            # stores tackles WON. That looks wrong next to hawk-settle.js and
+            # grade.mjs, which both settle Player Tackles on challenges MADE,
+            # and on 2026-12-02 it was "fixed" by passing total=True. That was
+            # reverted the same day, before the change had reached a build.
             #
-            # 365Scores publishes "Tackles Won" as "won/made" -- "2/3 (66.7%)".
-            # _s365_count defaults to the NUMERATOR, so this comprehension stored
-            # tackles WON. Everything that prices or settles the market takes the
-            # DENOMINATOR, because that is what a Player Tackles line is defined
-            # on: builder/hawk-settle.js:119 and :313, builder/engine.js:4312, and
-            # grade.mjs:408 (tacklesMade), whose comment says so outright. So the
-            # model learned a player's rate in one unit and was graded in another.
+            # WHAT DECIDED IT: the stored history was MEASURED across the
+            # 31 Oct source switch, on 14 well-covered clubs and 4,469 rows with
+            # minutes and a tackle count:
             #
-            # IT WAS CONSISTENT UNTIL THE FEED CHANGED. Before 31 Oct the history
-            # came from StatsHub's totalTackle, measured over 405 player-matches as
-            # challenges MADE (SH/made = 1.00 in all three leagues tested).
-            # TACKLE_SCALE was fitted against that quantity on 2026-10-06 and is
-            # 1.57. On 31 Oct s365_players replaced the source, this line kept the
-            # default, and the stored quantity silently became ~1.43x smaller while
-            # the constant stayed put. Measured 2026-12-02 over 272 player-matches
-            # from the leagues actually bet (Man City, Arsenal, Liverpool, Real,
-            # Barcelona, Inter, Bayern): won 427, made 612, made/won = 1.433.
+            #   rows stored BEFORE 31 Oct (StatsHub totalTackle)  0.918 /90
+            #   rows stored AFTER  31 Oct (365Scores)             0.981 /90
+            #   ratio 0.936
             #
-            # SO THE FIX IS THE UNIT, NOT THE CONSTANT. Reading the denominator
-            # puts the history back to the quantity 1.57 was measured against; it
-            # does not re-tune anything. Three independent live readings agree the
-            # rate currently runs low, which is the direction this predicts:
-            # learn.json's Player Tackles shift is +0.1102, the only POSITIVE
-            # correction on the whole board; byKey says 54.95% and 57.67% landed
-            # over 55,083 legs (+2.71); and the propLine ladder is flat and
-            # positive at 1+/2+/3+ (+10.22/+8.19/+8.71), which grade.mjs's own
-            # diagnostic reads as a mean error rather than a dispersion one.
+            # A WON/MADE step would read 0.70. There ISN'T ONE. The switch did
+            # not change the unit, so TACKLE_SCALE was never stranded by it, and
+            # making these values 1.433x bigger (the measured made/won ratio over
+            # 272 player-matches) would have made HAWK over-predict tackles by
+            # 43% against a constant fitted to the smaller quantity.
             #
-            # Do NOT instead fit a new constant off statFit. Its tackle counter has
-            # no version reset, so it blends the StatsHub era with this one and its
-            # 1.847 is a number about two different quantities at once.
-            row = {k: _s365_count(stats.get(title), total=(k == "tackles"))
-                   for k, title in _S365_PLAYER_STATS.items()}
+            # It also resolves TACKLE_SCALE's own comment, which asserts that
+            # totalTackle "IS challenges made" on the strength of 562 against 564
+            # over 405 player-matches. Both sides of that comparison were read the
+            # same way, so it shows the two SOURCES agree — not what either counts.
+            # 1.57 is very close to 1.433 x 1.10: mostly the won-to-made
+            # conversion, with a little of the shrinkage that comment describes.
+            # Which is why its three independent fits all landed near 1.57 while
+            # the story told about them kept being wrong. This is the third such
+            # story. The number is right; do not re-tune it, and do not re-explain
+            # it without measuring the stored rows first.
+            row = {k: _s365_count(stats.get(title)) for k, title in _S365_PLAYER_STATS.items()}
             row.update(context, home=side == hid, opp=opp.get("name") or "?",
                        minutes=minutes, sub_in=status == _S365_SUB,
                        yellow=yellow.get(pid, 0), red=red.get(pid, 0))

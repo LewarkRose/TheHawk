@@ -205,17 +205,16 @@
      exists. grade.mjs now clears the A/B alongside the record; this bump is
      what makes that branch run again for these six keys, since the version
      has already changed once and would otherwise match. */
-  //   4 — Player Tackles, 2026-12-02. Not a change to this constant: a change
-  //       underneath it. engine/sources.py had been storing tackles WON since the
-  //       31 Oct move to 365Scores, while every path that prices, grades or
-  //       settles the market takes challenges MADE — 1.433x larger, measured over
-  //       272 player-matches in the leagues actually bet. sources.py now reads the
-  //       denominator, which restores the quantity 1.57 was fitted against on
-  //       6 Oct. The rate rises by that factor, so the v3 record is measuring a
-  //       different model and has to go. It was reading +2.71 over 55,083 legs and
-  //       had earned the only positive learned shift on the board (+0.1102), both
-  //       of which are exactly what a rate 1.43x too low produces.
-  const MODEL_VERSION = { "Player Tackles": 4, "Player Offsides": 2,
+  //   Player Tackles was briefly bumped to 4 on 2026-12-02 and put back the same
+  //       day. The claim was that engine/sources.py had been storing tackles WON
+  //       since the 31 Oct feed switch while TACKLE_SCALE was fitted to MADE.
+  //       Measuring the stored rows across that date killed it: 0.918 per 90
+  //       before the switch against 0.981 after, a ratio of 0.936 where a
+  //       WON/MADE step would be 0.70. Nothing changed unit, so there was nothing
+  //       to retire — and bumping the version would have thrown away 55,083 legs
+  //       of sound record and, with it, the +0.1102 shift the walk-forward had
+  //       earned at 8.3 sigma. See the long note in sources.py.
+  const MODEL_VERSION = { "Player Tackles": 3, "Player Offsides": 2,
                           "Total Cards · Over": 4, "Total Cards · Under": 4,
                           "Team Cards · Over": 4, "Team Cards · Under": 4 };
   // ---------------------------------------------------------------------------

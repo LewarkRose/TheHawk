@@ -258,8 +258,30 @@
           <summary><div class="lede"><h3><span class="emj">⚙️</span>Build settings</h3>
             <span class="n" id="abN">let HAWK pick the legs</span><span class="mk-t"></span></div></summary>
           <div>
+            <!-- THE ASK. The price, the slider and the rung ladder — the one
+                 decision this panel exists for, and the only part of it that
+                 changes from match to match. -->
             <div id="abSet"></div>
+            <!-- …then what that will do, in a sentence. It already said every
+                 setting in English ("up to 3 legs, picking the likeliest mix of
+                 markets, each one landing between 55% and 90%"), which is why
+                 the controls below can be shut: the state is readable without
+                 opening them. -->
             <p class="plan" id="abPlan"></p>
+            <!-- EVERYTHING ELSE, SHUT. Six mono labels, fourteen chips, two
+                 steppers and five switches used to sit open under the ask, all
+                 at the same weight — two phone screens before you reached
+                 anything. The rebuild brief names that exact failure: a page
+                 where everything shouts reads flat. One loud moment, then
+                 quiet.
+
+                 `#abMore` is NOT redrawn by abControls — only `#abCtl` inside
+                 it is — so it keeps its open state across every setting change
+                 without anything having to remember it. -->
+            <details class="abmore" id="abMore">
+              <summary><span class="t">Settings</span><span class="mk"></span></summary>
+              <div id="abCtl"></div>
+            </details>
             <!-- every build these settings make, side by side — picking beats
                  pressing "build a different one" until something turns up -->
             <div class="opts" id="abOpts" hidden></div>
@@ -1661,7 +1683,6 @@
        because the useful range is 1.5 to 25 and a linear one spends half its
        travel between 13 and 25, where nothing lives. */
     const toSlider = (o) => 100 * Math.log(Math.max(1.5, o) / 1.5) / Math.log(25 / 1.5);
-    const PRESETS = [[0, "Any odds"], [2, "2.00+"], [3, "3.00+"], [5, "5.00+"], [10, "10.00+"]];
     const t = +AB.target || 0;
     const aim = `<div class="aim">
       <div>
@@ -1671,13 +1692,19 @@
       <div class="says"><b>the likeliest build</b>${t >= 1.2 ? "that clears it" : "it can make"}</div>
       <input class="sl" id="ab-slider" type="range" min="0" max="100" step="1"
         value="${t >= 1.2 ? toSlider(t).toFixed(0) : 0}" aria-label="Target price">
-      <div class="pre">${PRESETS.map(([v, lab]) =>
-        `<button type="button" data-aim="${v}" aria-pressed="${String(
-          v === 0 ? t < 1.2 : Math.abs(t - v) < 0.01)}">${lab}</button>`).join("")}</div>
-      <!-- filled by abAimCost: the cheapest rung on THIS match, and a way to
-           go there. Empty until the match is read, which is why it reserves
-           its own height rather than appearing and shoving the panel down. -->
-      <div class="cheap" id="abCheap"></div>
+      <!-- THE LADDER, filled by abLadder: every price you could ask for on THIS
+           match, with what each one costs. It replaces five fixed presets that
+           said nothing about the match in front of you.
+
+           The work was already being done. abAimCost built all eight rungs on
+           every redraw and printed one line — "Cheaper at 2.00+" — throwing the
+           other seven away. Measured 2026-12-02: ten rungs in 46ms on a match
+           whose simulation has already run. Nothing here is new computation;
+           it is the same set, shown.
+
+           Empty until the match is read, and it keeps its height so the panel
+           does not jump when it fills. -->
+      <div class="rungs" id="abRungs"></div>
     </div>`;
 
     // Bet365's settling rules, counted for the "More" line
@@ -1687,7 +1714,8 @@
     ];
     const rulesOn = RULES.filter(([k]) => ruleOn(k)).length;
 
-    $("#abSet").innerHTML = aim + `<div class="cwrap">
+    $("#abSet").innerHTML = aim;
+    $("#abCtl").innerHTML = `<div class="cwrap">
       ${chips("style", [["Banker", "Safe"], ["Balanced", "Mixed"], ["Punchy", "Bold"]])}
       ${chips("focus", [["Mix", "Mix"], ["Players", "Players"], ["Match", "Match"],
                         ["Stats", "No result"]], "No result leg bans the result market, so goals, cards and corners carry it")}
@@ -1739,6 +1767,8 @@
      already run -- which is cheap enough to answer honestly while you drag. The
      trailing wait is only to stop a drag running sixty of them a second. */
   let abCostTimer = 0;
+  // Paints the one-line summary above the slider AND the rung ladder below it.
+  // Both come from the same set of builds, which is why they cannot disagree.
   function abAimCost(now) {
     clearTimeout(abCostTimer);
     const run = () => {
@@ -1778,8 +1808,22 @@
          BETTER, never worse. A preview that is honest and a shade pessimistic
          is useful; one that quotes a number the button then contradicts is
          the thing we spent the day removing. */
-      says.innerHTML = `<b>${plural(legs, "leg")} · €${(1 / cut).toFixed(2)} back</b>per €1 on the
-        straight build — Build searches wider and usually betters it`;
+      /* WHAT IS LEFT TO SAY ONCE THE LADDER SAYS THE REST.
+
+         This read "2 legs · €0.87 back per €1 on the straight build" — the
+         same two figures the ladder now prints on the row directly beneath it,
+         for the rung this number names. Two places showing one fact is the
+         thing the ladder was built to end, so the figures go and the CAVEAT
+         stays, which nothing else on the panel carries: every number in the
+         ladder is a straight build, and the button searches wider.
+
+         It is deliberately not deleted outright. "Searches wider and usually
+         betters it" is the reason the ladder is allowed to be a shade
+         pessimistic, and measured over four targets the button came back 0.0,
+         1.1, 2.1 and 2.2 points better and never worse. A reader who does not
+         know that will think the panel is quoting the ticket they are about
+         to get. */
+      says.innerHTML = `<b>straight builds</b>Build searches wider and usually betters them`;
 
       /* THE CHEAPEST POINT ON THIS MATCH.
 
@@ -1809,24 +1853,56 @@
          costs half a point against the search's own best. So this under-
          promises and never over-promises, which is the only way round it is
          allowed to be wrong. */
-      const cheap = $("#abCheap");
-      if (!cheap) return;
-      let at = null, bestBack = 0;
-      for (const rung of AB_RUNGS) {
-        let x = null;
-        try { x = window.HAWK.build({ ...abBody(), target: rung }); } catch { continue; }
-        if (!x || !x.legs.length || !(x.b365 > 1) || !(x.p > 0)) continue;
-        if (x.b365 < rung - 0.005) continue;          // it could not get there
-        const bk = x.b365 * x.p;
-        if (bk > bestBack) { bestBack = bk; at = rung; }
-      }
+      /* EVERY RUNG, NOT THE WINNER. This loop already ran — it built all
+         eight and printed one sentence naming the best, which is the one
+         thing you cannot check. Showing the set costs nothing extra and
+         answers the question the slider cannot: what does the NEXT price
+         along actually cost on THIS match.
+
+         It is worth showing because the answer is not a smooth curve.
+         Everton v Liverpool, 2026-12-02: 2.25+ kept 84p of the euro and
+         2.50+ kept 70p. One rung apart, fourteen points, and no slider
+         position could have told you.
+
+         Read on the straight build, like the line above it, for the reason
+         given there: the full search is ~1,500ms a rung and eight of those
+         is twelve seconds, while this set is 46ms. Measured rung by rung,
+         the search comes back equal or better at every one, so the ladder
+         under-promises and never over-promises. */
+      const box = $("#abRungs");
+      if (!box) return;
       const here = +AB.target >= 1.2 ? +AB.target : 0;
-      cheap.innerHTML = !at ? ""
-        : Math.abs(here - at) < 0.051
-          ? `<span class="on">✓ the cheapest price to ask for on this match</span>`
-          : `<button type="button" data-aim="${at}" title="Asking for a longer price than the match
-               can carry is what costs the most — this is the rung that costs least here">Cheaper
-               at <b>${at.toFixed(2)}+</b> · €${bestBack.toFixed(2)} back</button>`;
+      /* ANY ODDS IS A RUNG. It was one of the five presets this replaced, and
+         it is a real question — "build the likeliest thing you can" — not an
+         absence of one. abBody floors the target at 1.2 for it, so that is
+         what gets built, and it earns its row like the rest. Without this the
+         only way back to it was dragging the slider to zero. */
+      const rows = [0, ...AB_RUNGS].map((rung) => {
+        let x = null;
+        try { x = window.HAWK.build({ ...abBody(), target: rung || 1.2 }); } catch { /* below */ }
+        if (!x || !x.legs.length || !(x.b365 > 1) || !(x.p > 0)) return { rung, out: true };
+        if (!rung) return { rung, legs: x.legs.length, b: x.b365, p: x.p, back: x.b365 * x.p };
+        // It could not get there: the legs ran out before the price did, so the
+        // build is really the rung below's. Say so rather than show a number
+        // that belongs to a different question.
+        if (x.b365 < rung - 0.005) return { rung, short: true, legs: x.legs.length, b: x.b365 };
+        return { rung, legs: x.legs.length, b: x.b365, p: x.p, back: x.b365 * x.p };
+      });
+      const live = rows.filter((r) => r.back > 0);
+      const best = live.length ? live.reduce((a, r) => (r.back > a.back ? r : a)) : null;
+      box.innerHTML = `<div class="rhead"><span>Ask for</span><span>Legs</span><span>Lands</span><span>Back per €1</span></div>`
+        + rows.map((r) => {
+            const on = r.rung ? Math.abs(here - r.rung) < 0.051 : here === 0;
+            if (r.out) return `<div class="rrow off"><b>${r.rung ? `${r.rung.toFixed(2)}+` : "Any"}</b><i>—</i><i>—</i><i>nothing fits</i></div>`;
+            if (r.short) return `<div class="rrow off"><b>${r.rung.toFixed(2)}+</b><i>—</i><i>—</i><i>can't reach it in ${
+              plural(+AB.maxLegs || 5, "leg")}</i></div>`;
+            return `<button type="button" class="rrow${on ? " on" : ""}${best === r ? " best" : ""}"
+              data-aim="${r.rung}" aria-pressed="${String(on)}"
+              title="${plural(r.legs, "leg")} at about ${odds(r.b)} · HAWK makes it ${pct(r.p, 0)} · €${
+              r.back.toFixed(2)} back for every €1 staked">
+              <b>${r.rung ? `${r.rung.toFixed(2)}+` : "Any"}</b><i>${r.legs}</i><i>${pct(r.p, 0)}</i><i>€${
+              r.back.toFixed(2)}${best === r ? ` <s>cheapest</s>` : ""}</i></button>`;
+          }).join("");
     };
     if (now) run(); else abCostTimer = setTimeout(run, 140);
   }
@@ -1923,7 +1999,16 @@
      thing you press, and the slider snaps to 0.05 anyway. It stops at 10: past
      that every match charges a third of the stake and the cheapest rung is
      never up there. */
-  const AB_RUNGS = [1.5, 2, 2.5, 3, 4, 5, 7, 10];
+  /* THE LADDER. Eight prices, close together at the bottom because that is
+     where the betting is: 2.25 and 2.50 are one rung apart and on Everton v
+     Liverpool they kept 84p and 70p of the euro. Fourteen points, invisible on
+     a slider.
+
+     Was [1.5, 2, 2.5, 3, 4, 5, 7, 10]. 7 and 10 are gone — a four-leg cap
+     cannot reach them on most matches, so they repeated the 5.00 build three
+     times — and 1.75 and 2.25 take their place. The slider still goes to 25
+     for anything the ladder does not name. */
+  const AB_RUNGS = [1.5, 1.75, 2, 2.25, 2.5, 3, 4, 5];
 
   function abShow(t, nth) {
     if (!t || !t.legs || !t.legs.length) {

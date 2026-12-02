@@ -813,6 +813,60 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 .stepnote{display:block;margin:9px 0 2px;font-style:normal;
   font:400 10.5px/1.5 var(--sans);color:var(--faint);letter-spacing:.01em}
 .stepnote b{font-weight:600;color:var(--muted)}
+/* EVERYTHING THAT IS NOT THE ASK, behind one line.
+
+   A text row, not a card: no border, no fill, faint until you want it. The
+   brief's rule is that a row presses IN rather than lifting, so the open
+   state indents rather than raising, and nothing with a digit on it moves —
+   there are no digits in here, which is the point of what it hides.
+
+   The marker is a drawn chevron rather than a glyph, because the folds
+   elsewhere on this page use the word OPEN/CLOSE and this one must read as
+   quieter than those, not as another one of them. */
+.abmore{margin:18px 0 0}
+.abmore > summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:9px;
+  padding:9px 2px;border-radius:9px;transition:color .2s var(--film),background .2s var(--film)}
+.abmore > summary::-webkit-details-marker{display:none}
+.abmore > summary .t{font:700 9px/1 var(--mono);letter-spacing:.2em;text-transform:uppercase;
+  color:var(--faint);transition:color .2s var(--film)}
+.abmore > summary .mk{width:7px;height:7px;border-right:1.5px solid currentColor;
+  border-bottom:1.5px solid currentColor;transform:rotate(45deg) translate(-1px,-1px);
+  color:var(--faint);transition:transform .25s var(--film),color .2s var(--film)}
+.abmore > summary:hover{background:var(--raise)}
+.abmore > summary:hover .t,.abmore > summary:hover .mk{color:var(--muted)}
+.abmore[open] > summary{padding-left:10px}
+.abmore[open] > summary .t{color:var(--muted)}
+.abmore[open] > summary .mk{transform:rotate(225deg) translate(-1px,-1px)}
+.abmore > div{padding-top:4px}
+
+/* THE RUNG LADDER — every price you could ask for, with what it costs.
+   A four-column grid rather than pills, because the numbers are the point and
+   pills would hide them. Rows are buttons; a rung that cannot be reached is a
+   plain div and is not focusable, since there is nothing to choose. */
+.aim .rungs{grid-column:1/-1}
+.rungs{margin-top:12px;display:grid;gap:2px}
+.rhead,.rrow{display:grid;grid-template-columns:4.6em 2.6em 3.4em minmax(0,1fr);
+  align-items:center;gap:8px;padding:7px 9px;text-align:left}
+.rhead{font:700 8.5px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;
+  color:var(--faint);padding-bottom:3px}
+.rhead span:not(:first-child),.rrow i{text-align:right}
+.rrow{appearance:none;border:0;background:none;cursor:pointer;border-radius:9px;
+  font:400 12px/1.2 var(--sans);color:var(--muted);
+  transition:background .25s var(--film),color .25s var(--film)}
+.rrow b{font:700 12.5px/1 var(--mono);letter-spacing:.02em;color:var(--text)}
+.rrow i{font-style:normal;font-variant-numeric:tabular-nums}
+.rrow s{display:inline-block;margin-left:5px;text-decoration:none;
+  font:700 8px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--gold)}
+.rrow:hover{background:var(--raise);color:var(--text)}
+/* ON ARIA, NOT ON A CLASS. Dragging the slider deliberately does not redraw
+   the panel — that would lose the thumb — but it does set aria-pressed on
+   every [data-aim] as it goes. Styling the highlight off the attribute makes
+   the ladder follow the slider for nothing; a class would have sat still
+   until the next full redraw. */
+.rrow[aria-pressed="true"]{background:var(--raise);box-shadow:inset 0 0 0 1px var(--gold)}
+.rrow[aria-pressed="true"] b{color:var(--gold-hi)}
+.rrow.off{cursor:default;opacity:.45}
+.rrow.off i:last-child{font-size:11px}
 /* the preset prices as pills */
 .rbuild .opts button,.rbuild .aim{border-radius:999px}
 .rbuild .fold.bare{border-bottom:0;padding-bottom:0}
@@ -1209,6 +1263,12 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
    different kind of thing rather than the far end of the same line. They are
    flex:1 with the padding tightened so the five share whatever the rail has,
    which on a 304px column is about 52px each. */
+/* `.aim .pre` — five fixed presets (Any odds / 2.00+ / 3.00+ / 5.00+ / 10.00+)
+   — and `.aim .cheap`, the one line naming the cheapest rung, were both here.
+   The ladder replaced them on 2026-12-02: it names every rung AND what each
+   one costs on the match in front of you, which is what the presets could
+   never say and the cheapest-line said for exactly one of them. Kept for a
+   day in case the ladder reads badly on a phone; delete after that. */
 .aim .pre{grid-column:1/-1;display:flex;gap:5px;margin-top:4px}
 .aim .pre button{flex:1 1 0;min-width:0;appearance:none;border:0;background:none;cursor:pointer;
   padding:8px 4px;

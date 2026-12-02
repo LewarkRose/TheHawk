@@ -933,13 +933,37 @@
       try { f = await S.fetchMatchFacts(l.hawk.game); } catch { return null; }
       if (!f || !f.finished) return null;
       if (f.off) { check = `${l.fixture}: ${f.off}`; continue; }
-      /* Sub On Play On, the same way v1's Vault settles: a player leg follows
-         his replacement unless you switched the rule off, globally or on this
-         bet. Without it a leg Bet365 pays WON reads lost here, and this is
-         the function that can mark the whole bet LOST. */
+      /* BOTH settling rules, the same way v1's Vault settles them: a result leg
+         is paid once that side goes two clear, and a player leg follows his
+         replacement when he is taken off — each unless you switched that rule
+         off, globally or on this one bet. Without subOn a leg Bet365 pays WON
+         reads lost here.
+
+         The comment this replaces ended "and this is the function that can mark
+         the whole bet LOST". It cannot and never could: betOutcome returns a
+         verdict and the only thing that acts on it is which card to show.
+         settleLost() is the one that writes, further down.
+
+         BOTH rules, read the same way, because the Vault reads both. This line
+         had `earlyPayout: true` hardcoded beside a subOn that was looked up
+         properly, so with Early Payout switched off — globally in Settings, or
+         on this one bet — the alert settled with it ON and the Vault then
+         settled the same bet with it OFF.
+
+         It never wrote a wrong result: this function only chooses which card to
+         show, and the card says so ("the Vault books it when you open it").
+         What it could do is tell you "🎉 BET WON" and leave the Vault to mark
+         the same ticket LOST a moment later. Two pages giving two answers for
+         one record is, in board/index.html's own words, this app's most common
+         bug rather than a hypothetical.
+
+         Defaults match vault/index.html's RULES table — both true, both stored
+         at hawk.ep / hawk.subOn — and `b.ep !== false` is the per-bet override
+         the Vault also honours. Found 2026-12-02 by audit. */
       const subOn = loadPref("hawk.subOn", true) && b.subOn !== false;
+      const earlyPayout = loadPref("hawk.ep", true) && b.ep !== false;
       for (const h of l.hawk.legs || []) {
-        const r = h.userDone ? "won" : S.legResult(h, f, { earlyPayout: true, subOn });
+        const r = h.userDone ? "won" : S.legResult(h, f, { earlyPayout, subOn });
         if (r === "lost") return { lost: h.label };
         if (r !== "won") check = `${h.label} — ${r === "void" ? "didn't play" : "no result data"}`;
       }

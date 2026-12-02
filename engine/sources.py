@@ -45,29 +45,28 @@ TIMEOUT = 12
 #         (early qualifying rounds) are skipped — no data, no bet builders
 # All ids confirmed live on 2026-09-14.
 _EUROPE_FD = ("E0", "SP1", "I1", "D1", "F1", "N1", "P1", "SC0", "B1", "T1", "G1", "AUT", "SWZ", "DNK", "NOR", "SWE", "POL")
-_TOP_TIERS = ("Premier League", "Championship", "League One", "League Two")
 COMPETITIONS = {
     # Top 5
-    "Premier League": dict(s365=7, fd="E0", sh=17, pm="10188"),
-    "La Liga": dict(s365=11, fd="SP1", sh=8, pm="10193"),
-    "Serie A": dict(s365=17, fd="I1", sh=23, pm="10203"),
-    "Bundesliga": dict(s365=25, fd="D1", sh=35, pm="10194"),
-    "Ligue 1": dict(s365=35, fd="F1", sh=34, pm="10195"),
+    "Premier League": dict(s365=7, fd="E0", pm="10188"),
+    "La Liga": dict(s365=11, fd="SP1", pm="10193"),
+    "Serie A": dict(s365=17, fd="I1", pm="10203"),
+    "Bundesliga": dict(s365=25, fd="D1", pm="10194"),
+    "Ligue 1": dict(s365=35, fd="F1", pm="10195"),
     # European cups
-    "Champions League": dict(s365=572, fd=_EUROPE_FD, sh=7, pm="10204"),
-    "Europa League": dict(s365=573, fd=_EUROPE_FD, sh=679, sh_teams=("Champions League",), pm="10209"),
-    "Conference League": dict(s365=7685, fd=_EUROPE_FD, sh=17015, sh_teams=("Europa League", "Champions League"), pm="10437"),
+    "Champions League": dict(s365=572, fd=_EUROPE_FD, pm="10204"),
+    "Europa League": dict(s365=573, fd=_EUROPE_FD, pm="10209"),
+    "Conference League": dict(s365=7685, fd=_EUROPE_FD, pm="10437"),
     # More Europe
-    "Eredivisie": dict(s365=57, fd="N1", sh=37, pm="10286"),
-    "Liga Portugal": dict(s365=73, fd="P1", sh=238, pm="10330"),
-    "Scottish Premiership": dict(s365=61, fd="SC0", sh=36, pm="10674"),
-    "Belgian Pro League": dict(s365=98, fd="B1", sh=38, pm="12351"),
-    "Süper Lig": dict(s365=78, fd="T1", sh=52, pm="10292"),
-    "Greek Super League": dict(s365=84, fd="G1", sh=185, pm="12356"),
-    "Austrian Bundesliga": dict(s365=111, fd="AUT", sh=45, pm="11636"),
-    "Swiss Super League": dict(s365=95, fd="SWZ", sh=215, pm="12319"),
-    "Danish Superliga": dict(s365=119, fd="DNK", sh=39, pm="10363"),
-    "Allsvenskan": dict(s365=122, fd="SWE", sh=40, pm="11637"),
+    "Eredivisie": dict(s365=57, fd="N1", pm="10286"),
+    "Liga Portugal": dict(s365=73, fd="P1", pm="10330"),
+    "Scottish Premiership": dict(s365=61, fd="SC0", pm="10674"),
+    "Belgian Pro League": dict(s365=98, fd="B1", pm="12351"),
+    "Süper Lig": dict(s365=78, fd="T1", pm="10292"),
+    "Greek Super League": dict(s365=84, fd="G1", pm="12356"),
+    "Austrian Bundesliga": dict(s365=111, fd="AUT", pm="11636"),
+    "Swiss Super League": dict(s365=95, fd="SWZ", pm="12319"),
+    "Danish Superliga": dict(s365=119, fd="DNK", pm="10363"),
+    "Allsvenskan": dict(s365=122, fd="SWE", pm="11637"),
     # Added 2026-11-01, on request. No football-data code, so its team ratings
     # come from 365Scores results the way Saudi Pro League's do.
     #
@@ -92,32 +91,32 @@ COMPETITIONS = {
     # ESPN has no mlt.2 either. HAWK takes every fixture from 365Scores, so a
     # league it does not carry cannot be switched on here. Re-check the country
     # listing (countries=93) before concluding it is still missing.
-    "Maltese Premier League": dict(s365=5653, fd=None, sh=None, pm=None),
+    "Maltese Premier League": dict(s365=5653, fd=None, pm=None),
     # Malta's cup, added 2026-11-01. It is where the Challenge League clubs are
     # reachable: Sirens, Swieqi, Żebbuġ Rangers and Vittoriosa Stars all play in
     # it even though their league is not in the feed. Same 12 team stats as the
     # Premier League and the same absence of lineups, so team markets only.
-    "Maltese FA Trophy": dict(cup=True, s365=6248, fd=None, sh=None, pm=None),
+    "Maltese FA Trophy": dict(cup=True, s365=6248, fd=None, pm=None),
     # Second tier — the Championship only. League One, 2. Bundesliga, Serie B,
     # LaLiga 2 and Ligue 2 were removed on 2026-10-31: HAWK covers the leagues it
     # is actually used on, and those five were roughly 110 clubs of the ~447
     # squads a run fetches. Their clubs still arrive through the domestic cups,
     # so their ids stay in _CUP_ONLY_SH below — read the note there first.
-    "Championship": dict(s365=1, fd="E1", sh=18, pm="10355"),
+    "Championship": dict(s365=1, fd="E1", pm="10355"),
     # Domestic cups
-    "FA Cup": dict(cup=True, s365=8, fd=("E0", "E1", "E2", "E3", "EC"), sh=19, sh_teams=_TOP_TIERS, pm="10307"),
-    "EFL Cup": dict(cup=True, s365=9, fd=("E0", "E1", "E2", "E3"), sh=21, sh_teams=_TOP_TIERS, pm="10230"),
-    "Copa del Rey": dict(cup=True, s365=13, fd=("SP1", "SP2"), sh=329, sh_teams=("La Liga", "LaLiga 2"), pm="10316"),
-    "Coppa Italia": dict(cup=True, s365=20, fd=("I1", "I2"), sh=328, sh_teams=("Serie A", "Serie B"), pm="10287"),
-    "DFB-Pokal": dict(cup=True, s365=28, fd=("D1", "D2"), sh=217, sh_teams=("Bundesliga", "2. Bundesliga"), pm="10317"),
-    "Coupe de France": dict(cup=True, s365=37, fd=("F1", "F2"), sh=335, sh_teams=("Ligue 1", "Ligue 2"), pm="10315"),
+    "FA Cup": dict(cup=True, s365=8, fd=("E0", "E1", "E2", "E3", "EC"), pm="10307"),
+    "EFL Cup": dict(cup=True, s365=9, fd=("E0", "E1", "E2", "E3"), pm="10230"),
+    "Copa del Rey": dict(cup=True, s365=13, fd=("SP1", "SP2"), pm="10316"),
+    "Coppa Italia": dict(cup=True, s365=20, fd=("I1", "I2"), pm="10287"),
+    "DFB-Pokal": dict(cup=True, s365=28, fd=("D1", "D2"), pm="10317"),
+    "Coupe de France": dict(cup=True, s365=37, fd=("F1", "F2"), pm="10315"),
     # Rest of the world
-    "MLS": dict(s365=104, fd="USA", sh=242, pm="10189"),
-    "Brasileirão": dict(s365=113, fd="BRA", sh=325, pm="10359"),
-    "Argentina Primera": dict(s365=72, fd="ARG", sh=155, pm="10285"),
-    "Liga MX": dict(s365=141, fd="MEX", sh=11621, pm="10290"),
-    "Saudi Pro League": dict(s365=649, fd=None, sh=955, pm="10361"),
-    "Copa Libertadores": dict(s365=102, fd=("BRA", "ARG"), sh=384, sh_teams=("Brasileirão", "Argentina Primera"), pm="10289"),
+    "MLS": dict(s365=104, fd="USA", pm="10189"),
+    "Brasileirão": dict(s365=113, fd="BRA", pm="10359"),
+    "Argentina Primera": dict(s365=72, fd="ARG", pm="10285"),
+    "Liga MX": dict(s365=141, fd="MEX", pm="10290"),
+    "Saudi Pro League": dict(s365=649, fd=None, pm="10361"),
+    "Copa Libertadores": dict(s365=102, fd=("BRA", "ARG"), pm="10289"),
 }
 LEAGUES = tuple(COMPETITIONS)
 
@@ -1054,268 +1053,33 @@ def _pm_price(market):
 
 
 # ---------------------------------------------------------------------------
-# StatsHub — recent corners/cards across ALL competitions (covers the
-# Champions League, which football-data doesn't) and referee card averages
-# for today's matches. Plain JSON API behind statshub.com, no browser needed.
+# StatsHub was REMOVED on 2026-12-02. It is not disabled, not stubbed and not
+# coming back, so there is nothing here to re-enable.
+#
+# It answered HTTP 403 with `cf-mitigated: challenge` from 29 Oct 2026 — a
+# Cloudflare managed challenge, re-checked and unchanged on 2 Dec. That is a
+# deliberate refusal of automated clients, not an outage and not a rate limit,
+# and getting past it would mean defeating an access control rather than
+# reading a feed. So the question is settled, not open.
+#
+# What it used to do and what does it now:
+#   per-player match stats  -> s365_players(), since 31 Oct
+#   team corner/card rates  -> 365Scores per-match stats
+#   referee card averages   -> 365Scores officials + football-data card history
+#
+# The last live calls went on 2 Dec; until then build_data.py was still asking,
+# which cost roughly 8 minutes and 2,500 refused requests per run because the
+# retry helper could not see a 403 as a failure. The ~250 lines that remained
+# after that read like a working integration and could not run, which is worse
+# than an empty space: see hawk-statshub-blocked.
+#
+# COMPETITIONS has lost its `sh` and `sh_teams` keys with this. If you are here
+# looking for a tournament id, the s365 one is beside it.
 # ---------------------------------------------------------------------------
-SH_BASE = "https://www.statshub.com"
-# statisticKey values confirmed live. "goals" is NOT goals (returns
-# numbers in the hundreds), so it's deliberately not used.
-SH_KEYS = {"corners": "cornerKicks", "yellow": "yellowCards", "red": "redCards", "sot": "shotsOnGoal"}
-
-
-def sh_referee(home, away):
-    """{"name", "avg_cards", "games"} for today's match, from the event
-    list embedded in StatsHub's homepage. None if not listed today."""
-    def load():
-        r = _get(SH_BASE, timeout=20)
-        if r is None:
-            return None
-        m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', r.text, re.S)
-        if not m:
-            return None
-        try:
-            return json.loads(m.group(1))["props"]["pageProps"]["initialEvents"]["data"]
-        except (ValueError, KeyError, TypeError):
-            return None
-    for item in _cached(("sh", "today"), 30 * 60, load) or []:
-        ht, at = (item.get("homeTeam") or {}).get("name"), (item.get("awayTeam") or {}).get("name")
-        if name_similarity(home, ht) >= 0.75 and name_similarity(away, at) >= 0.75:
-            try:
-                avg = float(item.get("refereeAvgCards") or 0) or None
-            except (TypeError, ValueError):
-                avg = None
-            if item.get("refereeName"):
-                return {"name": item["refereeName"], "avg_cards": avg, "games": item.get("refereeGames") or 0}
-    return None
-
-
-# StatsHub's competition ids (the same numbering Sofascore uses).
-# Leagues HAWK does not list but whose clubs play in competitions it does. Every
-# name here is named by some cup's `sh_teams`, which is how a cup tie resolves a
-# club that is in no league HAWK covers. League Two was never covered; the other
-# five were dropped on 2026-10-31 (see COMPETITIONS) and their ids HAVE to stay,
-# because sh_league_teams() reads SH_TOURNAMENTS and nothing else. Delete one and
-# the matching cup silently stops resolving half its draw: the FA Cup and EFL Cup
-# through _TOP_TIERS, and Coppa Italia, DFB-Pokal, Copa del Rey and Coupe de
-# France through their own sh_teams. No error, just "StatsHub teams not found".
-_CUP_ONLY_SH = {"League Two": 25, "League One": 24, "2. Bundesliga": 44,
-                "Serie B": 53, "LaLiga 2": 54, "Ligue 2": 182}
-SH_TOURNAMENTS = {**{name: c["sh"] for name, c in COMPETITIONS.items()}, **_CUP_ONLY_SH}
-
-
-def sh_league_teams(league):
-    """{team name: StatsHub id} for a competition's current season, read
-    from its league table. Cached 12 hours."""
-    def load():
-        ut = SH_TOURNAMENTS.get(league)
-        if not ut:
-            return None
-        seasons = (_get_json(f"{SH_BASE}/api/unique-tournament/{ut}/seasons") or {}).get("data") or []
-        if not seasons:
-            return None
-        season = max(seasons, key=lambda s: s.get("id") or 0)  # ids only grow, so the highest is current
-        rows = (_get_json(f"{SH_BASE}/api/tournament/{ut}/{season['id']}/standing") or {}).get("data") or []
-        return {r["teamName"]: r["teamId"] for r in rows if r.get("teamName") and r.get("teamId")} or None
-    return _cached(("sh", "league", league), 12 * 3600, load)
-
-
-def sh_team_ids(home, away, league=None):
-    """(home_id, away_id) on StatsHub. Matches the names against the
-    competition's own team list (reliable: 'Inter Milan' finds 'Inter'
-    among 20 clubs), falling back to StatsHub's search, which only works
-    for near-exact names. Cached 6 hours."""
-    def load():
-        teams = {}
-        extra = list(COMPETITIONS[league].get("sh_teams", ())) if league in COMPETITIONS else []
-        for lg in ([league] if league in SH_TOURNAMENTS else []) + extra:
-            teams.update(sh_league_teams(lg) or {})
-        # Each team from the competition's own list; if it isn't there (no
-        # table yet, a cup, a newly promoted club), from StatsHub's team search.
-        ids = []
-        for name in (home, away):
-            hit = (closed_match(name, teams) if not extra else best_match(name, teams)) if teams else None
-            ids.append(teams[hit] if hit else sh_search_team(name) if not teams or extra else None)
-        if all(ids) and ids[0] != ids[1]:
-            return tuple(ids)
-        data = _get_json(f"{SH_BASE}/api/search", {"q": home})
-        for f in (data or {}).get("fixtures") or []:
-            if name_similarity(home, f.get("homeTeamName")) >= 0.75 and name_similarity(away, f.get("awayTeamName")) >= 0.75:
-                return f.get("homeTeamId"), f.get("awayTeamId")
-        return None
-    return _cached(("sh", "ids", home, away, league), 6 * 3600, load)
-
-
-# StatsHub's search mixes in other sports and teams without saying so.
+# Not StatsHub's, despite having been written for its search: intl_squads.py
+# uses this to drop a women's or youth fixture when joining national squads.
 _NOT_MENS_FOOTBALL = re.compile(r"h[aå]nd(bold|ball|boll)|basket|volley|hockey|futsal|women|femin|frauen|\bw\b|\bu\d\d\b|reserves|\bii\b|\bb\b",
                                 re.I)
-
-
-def _not_mens(team):
-    """The name alone isn't enough: StatsHub calls Chelsea's women's side
-    "Chelsea FC" and Tottenham's "Tottenham FC", and only the slug
-    ("chelsea-fc-women") says so. Both then tie with the men's team on name
-    and the search gives up, losing that club's player stats entirely."""
-    return bool(_NOT_MENS_FOOTBALL.search(team.get("name") or "")
-                or _NOT_MENS_FOOTBALL.search((team.get("slug") or "").replace("-", " ")))
-
-
-_SEARCH_SKIP = {"real", "club", "sport", "sporting", "athletic", "atletico", "united", "city", "town"}
-
-
-def _search_queries(name):
-    """What to ask StatsHub for `name`. Its search prefix-matches every word
-    you give it against the words in a club's name, so "Bayern Munich" finds
-    nothing at all (no word starts with "munich" — theirs is "München") while
-    "Bayern" finds it at once. So: the whole name, its alias, then its own
-    distinctive words, longest first."""
-    seen = list(dict.fromkeys((name, _norm(name))))
-    words = sorted((w for w in re.split(r"[^0-9A-Za-zÀ-ÿ]+", _norm(name))
-                    if len(w) >= 4 and w.lower() not in _SEARCH_SKIP), key=len, reverse=True)
-    return seen + [w for w in words[:2] if w not in seen]
-
-
-def sh_team_choices(name):
-    """Every men's club StatsHub offers for `name`, closest first, as
-    [(similarity, club name, id)] — with no similarity floor, so a caller
-    that can check a candidate some other way gets to see the near misses.
-    Cached 12 hours."""
-    def load():
-        found = {}
-        for q in _search_queries(name):
-            for t in ((_get_json(f"{SH_BASE}/api/search", {"q": q}) or {}).get("teams") or []):
-                # Keyed by id, never by name: StatsHub lists two clubs called
-                # "Juventus" (2687 and 269824), and keying by name kept only
-                # the second — the wrong one, silently.
-                if t.get("name") and t.get("id") and not _not_mens(t):
-                    found[t["id"]] = t["name"]
-            if any(name_similarity(name, c) >= 0.75 for c in found.values()):
-                break                                  # good enough; don't go fishing with single words
-        # Ties break towards the lower id: where StatsHub holds the same club
-        # name twice, the long-established men's club is the older record.
-        return [(s, c, i) for s, i, c in
-                sorted(((name_similarity(name, c), i, c) for i, c in found.items()),
-                       key=lambda x: (-x[0], x[1]))]
-    return _cached(("sh", "choices2", name), 12 * 3600, load)
-
-
-def sh_search_team(name):
-    """StatsHub id for one club from its team search, or None unless one
-    result clearly is that club. Cached 12 hours."""
-    choices = [c for c in sh_team_choices(name) if c[0] >= 0.75]
-    if not choices:
-        return None
-    if len(choices) > 1 and choices[1][0] == choices[0][0] and choices[1][1] != choices[0][1]:
-        return None                                    # two different names, equally good: neither is safe
-    return choices[0][2]
-
-
-def sh_players(team_id, limit=20):
-    """Per-player, per-match stats for a team's last `limit` matches (all
-    competitions): {"players": [{"name", "position" (G/D/M/F), "matches":
-    [{"ts", "opp", "home", "score", "comp", "minutes", "shots", "sot",
-    "goals", "xg", "yellow", "red", "sub_in", "assists", "xa", "fouls",
-    "fouled", "tackles", "offsides", "saves"}, ...] newest first}]}.
-    Cached 30 min (StatsHub rate-limits)."""
-    def load():
-        data = _get_json(f"{SH_BASE}/api/team/{team_id}/players/performance",
-                         {"tournamentId": "", "limit": limit, "location": "both"}, timeout=25)
-        if not data:
-            return None
-        events = {}
-        for item in data.get("events") or []:
-            ev = item.get("events") or {}
-            is_home = ev.get("homeTeamId") == team_id
-            opp = (item.get("awayTeam") if is_home else item.get("homeTeam")) or {}
-            hs, aws = ev.get("homeScoreCurrent"), ev.get("awayScoreCurrent")
-            events[str(ev.get("id"))] = {
-                "ts": ev.get("timeStartTimestamp") or 0, "opp": opp.get("shortname") or opp.get("name") or "?",
-                "home": is_home, "score": f"{hs}-{aws}" if hs is not None and aws is not None else "",
-                "comp": (item.get("tournaments") or {}).get("name", ""),
-            }
-        players = []
-        for p in data.get("data") or []:
-            matches = []
-            for event_id, s in (p.get("stats") or {}).items():
-                minutes = s.get("minutesPlayed") or 0
-                if minutes <= 0:
-                    continue
-                try:
-                    xg = float(s.get("expectedGoals") or 0)
-                except (TypeError, ValueError):
-                    xg = 0.0
-                info = events.get(str(event_id), {"ts": 0, "opp": "?", "home": True, "score": "", "comp": ""})
-                try:
-                    xa = float(s.get("expectedAssists") or 0)
-                except (TypeError, ValueError):
-                    xa = 0.0
-                matches.append({**info, "minutes": minutes, "shots": s.get("shots") or 0,
-                                "sot": s.get("onTargetScoringAttempt") or 0, "goals": s.get("goals") or 0, "xg": xg,
-                                "yellow": 1 if s.get("yellowCard") else 0, "red": 1 if s.get("redCard") else 0,
-                                # StatsHub names these from the substitution's point of
-                                # view, not the player's, and they read backwards:
-                                #   substitutedIn  = a sub came IN for him -> he came OFF
-                                #   substitutedOut = he was the one who came ON
-                                # Measured on 309 player-matches with minutes (Liverpool,
-                                # last 20): substitutedIn=true is median 72 minutes and
-                                # never a full 90, substitutedOut=true is median 18 with
-                                # 60% under 20 minutes. The second one is a substitute
-                                # appearance; the first is a starter being taken off.
-                                # Reading substitutedIn here threw away every start that
-                                # ended in a substitution and counted every cameo as one.
-                                "sub_in": bool(s.get("substitutedOut")),
-                                "assists": s.get("goalAssist") or 0, "xa": xa, "fouls": s.get("fouls") or 0,
-                                "fouled": s.get("wasFouled") or 0, "tackles": s.get("totalTackle") or 0,
-                                "offsides": s.get("totalOffside") or 0, "saves": s.get("saves") or 0})
-            matches.sort(key=lambda m: m["ts"], reverse=True)
-            players.append({"name": p.get("name"), "position": p.get("position"), "matches": matches})
-        return {"players": players}
-    return _cached(("sh", "players", team_id), 30 * 60, load)
-
-
-def sh_recent(team_id, what, limit=10):
-    """Per-match (for, against) values for a team's last `limit` matches."""
-    data = _get_json(f"{SH_BASE}/api/team/{team_id}/event-statistics",
-                     {"eventType": "all", "statisticKey": SH_KEYS[what], "eventHalf": "ALL", "limit": limit})
-    out = []
-    for row in (data or {}).get("data") or []:
-        try:
-            hv, av = float(row["home_value"]), float(row["away_value"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        out.append((hv, av) if row.get("home_team_id") == team_id else (av, hv))
-    return out
-
-
-def sh_team_averages(home, away, league=None):
-    """{"home": {...}, "away": {...}} with per-game averages (for/against)
-    of corners, cards and shots on target over the last 10 matches in all
-    competitions. None if the teams can't be found on StatsHub. Cached for
-    30 minutes: StatsHub rate-limits (HTTP 429) rapid repeat requests."""
-    return _cached(("sh", "avg", home, away), 30 * 60, lambda: _sh_team_averages(home, away, league))
-
-
-def _sh_team_averages(home, away, league):
-    ids = sh_team_ids(home, away, league)
-    if not ids or None in ids:
-        return None
-    jobs = {(side, what): (tid, what) for side, tid in zip(("home", "away"), ids) for what in SH_KEYS}
-    with ThreadPoolExecutor(len(jobs)) as ex:
-        results = dict(zip(jobs, ex.map(lambda args: sh_recent(*args), jobs.values())))
-    out = {}
-    for side in ("home", "away"):
-        stats = {}
-        for what in ("corners", "sot"):
-            rows = results[(side, what)]
-            if rows:
-                stats[what] = (sum(r[0] for r in rows) / len(rows), sum(r[1] for r in rows) / len(rows), len(rows))
-        y, r = results[(side, "yellow")], results[(side, "red")]
-        if y:
-            reds = r if len(r) == len(y) else [(0, 0)] * len(y)
-            stats["cards"] = (sum(a[0] + b[0] for a, b in zip(y, reds)) / len(y),
-                              sum(a[1] + b[1] for a, b in zip(y, reds)) / len(y), len(y))
-        out[side] = stats
-    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1373,15 +1137,10 @@ def check_polymarket():
     return _get_json(f"{PM_BASE}/sports") is not None, "gamma /sports"
 
 
-def check_statshub():
-    return _get_json(f"{SH_BASE}/api/search", {"q": "arsenal"}) is not None, "api/search"
-
-
 PIPELINE_CHECKS = {
     "365Scores": check_365scores,
     "football-data": check_football_data,
     "Polymarket": check_polymarket,
-    "StatsHub": check_statshub,
 }
 
 # ---------------------------------------------------------------------------

@@ -1114,11 +1114,33 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
   align-items:start}
 /* 26px put it UNDER the nav, which is fixed, 71px tall and sits at z-index 80
    — so the slip stuck itself behind the bar and the right-hand side read as
-   empty. It has to clear the bar, not hide behind it. */
-.two .rail{position:sticky;top:88px}
+   empty. It has to clear the bar, not hide behind it.
+
+   AND IT HAS TO SCROLL ITSELF. Sticky alone is not enough once the rail is
+   taller than the viewport. Measured on the match page at 1024x768: the rail is
+   1137px tall against 680px of room, overflow was `visible` and scrollHeight
+   equalled clientHeight, so it was never a scroll container at all. Its bottom
+   457px could not be reached by any means, and a wheel over it scrolled the
+   PAGE instead — the left column moving while you were trying to scroll the
+   builder. Reported 2026-12-02.
+
+   overscroll-behavior stops the chain at both ends, so hitting the bottom of
+   the builder does not then start dragging the match page along with it.
+   Nothing in the rail is absolutely positioned or overhangs its 340px — both
+   checked before this was added, because overflow-y on one axis makes the other
+   axis scroll too, and that is how a sidebar grows a horizontal scrollbar.
+   dvh after vh so a browser without dvh simply keeps the first. */
+.two .rail{position:sticky;top:88px;
+  max-height:calc(100vh - 104px);max-height:calc(100dvh - 104px);
+  overflow-y:auto;overscroll-behavior:contain}
+.two .rail::-webkit-scrollbar{width:6px}
+.two .rail::-webkit-scrollbar-thumb{background:rgba(242,242,242,.14)}
 @media (max-width:920px){
   .two{grid-template-columns:1fr}
-  .two .rail{position:static}
+  /* Stacked under the match, so it is an ordinary block again. A height cap
+     here would cut the builder off mid-page and give it its own scrollbar
+     inside a page that already scrolls. */
+  .two .rail{position:static;max-height:none;overflow:visible}
 }
 
 /* the category filter: text, not buttons. A row of filled pills over a quiet
@@ -2660,7 +2682,19 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
    rather than the page's own black, or a slip on a dark page is a rectangle
    you cannot see the edge of.
    ======================================================================= */
-.rcpt{--z:10px;position:relative;background:#17171d;
+/* PAPER, NOT A PANEL. It was a flat #17171d fill, which on a black page reads
+   as a slightly-less-black rectangle. A real slip is lit: warm where the light
+   falls and deep where it does not. So the fill is a raking gradient from a
+   warm charcoal at the top-left corner — the same corner the running ticket's
+   gold wash comes from — down to a cooler near-black at the bottom-right.
+   Light falling on black rather than a surface painted a colour, which is the
+   rule the whole sheet runs on.
+   Held in a variable because .pend layers its wash ON TOP of this; it used to
+   restate the flat colour, so any change here had to be made twice or the
+   running ticket quietly kept the old one. */
+.rcpt{--z:11px;position:relative;
+  --paper:linear-gradient(155deg,#1e1c1a 0%,#18171a 44%,#121216 100%);
+  background:var(--paper);
   padding:clamp(16px,2vw,22px) clamp(14px,1.8vw,20px);margin:0 0 14px;
   -webkit-mask:
     conic-gradient(from 135deg at top,#0000,#000 1deg 89deg,#0000 90deg) top/var(--z) var(--z) repeat-x,
@@ -2674,8 +2708,8 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
      drop-shadow follows the MASK's alpha rather than the box, so it traces
      the teeth — a hairline to draw them and a soft one to lift the slip off
      the page. A border could not do this: there is no border left to draw. */
-  filter:drop-shadow(0 0 .6px rgba(242,242,242,.5))
-         drop-shadow(0 10px 26px rgba(0,0,0,.9));}
+  filter:drop-shadow(0 0 .7px rgba(242,242,242,.62))
+         drop-shadow(0 14px 32px rgba(0,0,0,.95));}
 .rcpt .rhd{text-align:center;padding-bottom:12px;margin-bottom:12px;
   border-bottom:1px dashed var(--rule-2)}
 .rcpt .rhd h4{margin:0;font-family:var(--disp);font-weight:700;text-transform:uppercase;
@@ -2727,8 +2761,12 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 .rcpt.lost{box-shadow:inset 2px 0 0 rgba(255,107,127,.5)}
 .rcpt.cash{box-shadow:inset 2px 0 0 rgba(168,192,243,.5)}
 .rcpt.void{box-shadow:inset 2px 0 0 rgba(139,139,149,.4)}
+/* The wash sits on the paper gradient rather than replacing it, and it is the
+   same corner the paper's own light comes from, so the two read as one light
+   source instead of two. Deepened with the paper: .14 over a flat fill was
+   most of what made the card look lit, and now it only has to do its own job. */
 .rcpt.pend{box-shadow:inset 3px 0 0 var(--gold);
-  background:radial-gradient(135% 100% at 0 0,rgba(212,169,78,.14),rgba(212,169,78,0) 62%),#17171d}
+  background:radial-gradient(135% 104% at 0 0,rgba(212,169,78,.2),rgba(212,169,78,0) 70%),var(--paper)}
 .rcpt.pend .rhd{border-bottom-color:rgba(212,169,78,.3)}
 .rcpt.pend .rhd h4{color:var(--gold-hi)}
 .rcpt.cash .rsum .big{color:var(--navy-hi)}

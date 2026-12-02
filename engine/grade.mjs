@@ -1219,11 +1219,42 @@ if ((state.fitVer || 1) !== FIT_VERSION) {
 
    Bump this when the SETTLER's rules change, not when a model does -- that is
    MODEL_VERSION's job, and the two are independent. */
-const SETTLE_VERSION = 1;
+/* EVERY MARKET A `p:` LEG FEEDS — which is NOT every market whose name begins
+   "Player ". v1 of this reset used that prefix and missed three. All eleven are
+   priced from a player's own record and settled from his own stat line, so all
+   eleven were graded under the rule that read a missing stat as a loss; the
+   names are simply not uniform. Enumerated from the add() calls in
+   builder/engine.js, which is the only place a `p:` leg is created.
+
+   The one that matters, measured on the live board 2026-12-02:
+
+     Goalkeeper Saves   402 legs in the three affected competitions  -8.15 pts
+                     19,331 legs everywhere else                     +0.01 pts
+
+   That is the settler signature as clearly as any cell on the board, and it was
+   left in place by a rule that read like it covered the player props. The other
+   two are small — Score or Assist -2.45 against -1.65, To Score at Any Time
+   -0.62 against -1.29, which is actually BETTER in the affected competitions —
+   and they are reset anyway, because the reason is not "this cell looks bad".
+   It is that the settling rule changed underneath all eleven. Selecting the
+   three that look worst is the circularity the note below refuses.
+
+   THIS IS A SEED, NOT THE LIST. `T.propMarkets` is learned from the legs
+   themselves as they grade, and the union is what gets reset — so a market
+   added to engine.js later is picked up without anyone remembering to add it
+   here, which is exactly the failure this is fixing. */
+const PROP_MARKETS = [
+  "Goalkeeper Saves", "Player Fouls Committed", "Player Fouls Won",
+  "Player Offsides", "Player Shots", "Player Shots on Target", "Player Tackles",
+  "Player to Assist", "Player to be Booked", "Score or Assist",
+  "To Score at Any Time",
+];
+const SETTLE_VERSION = 2;
 if ((state.settleVer || 0) !== SETTLE_VERSION) {
   let legs = 0, keys = [];
+  const isProp = new Set([...PROP_MARKETS, ...(T.propMarkets || [])]);
   for (const key of Object.keys(T.byKey || {})) {
-    if (!key.startsWith("Player ")) continue;      // every learnKey a `p:` leg produces
+    if (!isProp.has(key)) continue;
     legs += (T.byKey[key] || {}).n || 0;
     keys.push(key);
     T.byKey[key] = { n: 0, p: 0, won: 0, ver: (T.byKey[key] || {}).ver || 1 };
@@ -1403,9 +1434,15 @@ for (const [id, pr] of Object.entries(state.pending)) {
       gradedTackles.push({ p: leg.p, won: w });
     n++; said += leg.p; if (w) won++;
     tally(T.byMarket[leg.market] ||= { n: 0, p: 0, won: 0 }, leg.p, w);
-    // the other half of the same denominator, so the share is readable
-    if (pr.league && String(leg.id || "").startsWith("p:"))
-      propGap(pr.league, leg.market).graded++;
+    if (String(leg.id || "").startsWith("p:")) {
+      /* The market list the settler reset works from, learned instead of
+         remembered. A `p:` leg is a player prop by construction, whatever its
+         market is called, so this cannot drift out of step with engine.js the
+         way a hand-kept list of names did. */
+      if (!(T.propMarkets ||= []).includes(leg.market)) T.propMarkets.push(leg.market);
+      // the other half of propGap's denominator, so the share is readable
+      if (pr.league) propGap(pr.league, leg.market).graded++;
+    }
     // HAWK vs the closing line on this exact leg (see closingChance above).
     const cc = closingChance(leg, f);
     if (cc) {
@@ -2008,6 +2045,7 @@ await writeFile(path.join(ROOT, "data", "graded.json"), JSON.stringify({
   recent: T.recent.slice(0, KEEP_RECENT), upsets: T.upsets, upsetNet: T.upsetNet || [],
   statFit: T.statFit || {}, byLeagueKey: publishedLeagueKeys(),
   propGap: publishedPropGap(), propGapMin: PUBLISH_GAP_MIN, settleVer: SETTLE_VERSION,
+  propMarkets: (T.propMarkets || []).slice().sort(),
   // Which markets the price book does not price, per league. The builder reads
   // data/bookdepth.json rather than this; this is so the Board can show the
   // evidence behind it — how many fixtures each verdict rests on.

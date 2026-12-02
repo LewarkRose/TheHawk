@@ -786,11 +786,30 @@
       const got = await mfaJSON(`${MFA}/competitions/${comp}/${path}`, ttl);
       if (Array.isArray(got)) rows.push(...got);
     }
+    /* ONE side identified is enough, and demanding two broke the cup.
+       MFA_TEAM_365 holds the twelve Premier League clubs only, so in the FA
+       Trophy the minnow maps to `undefined` and `String(undefined) === cid` is
+       false — no fixture found, no confirmed XI, ever. Measured on the round of
+       32 (18 Dec 2026): of 15 ties exactly ONE has both clubs mapped and TEN
+       have one, so the old filter covered 1 of the 11 HAWK actually serves.
+
+       The anti-mismatch property the old comment claimed is kept: at least one
+       side must map AND match its own end of the fixture, and neither side may
+       map to a DIFFERENT club. Within one competition and a six-hour window a
+       club plays at most one match, so a single positively-identified side is
+       unambiguous — an unmapped opponent cannot make it the wrong game. What is
+       NOT allowed is zero positive identification, which would match any tie in
+       the window. The eleven-starters bar below still applies. */
+    const side = (mfaId, cid) => {
+      const m365 = MFA_TEAM_365[mfaId];
+      return m365 === undefined ? "unknown" : String(m365) === String(cid) ? "match" : "clash";
+    };
     const hit = rows.find((m) => {
       if (!m || m.status === "PLAYED") return false;
-      const h = MFA_TEAM_365[(m.homeTeam || {}).id], a = MFA_TEAM_365[(m.awayTeam || {}).id];
-      return String(h) === String(homeId) && String(a) === String(awayId)
-        && Math.abs(Date.parse(m.startDate) - t) < 6 * 3600e3;
+      const h = side((m.homeTeam || {}).id, homeId), a = side((m.awayTeam || {}).id, awayId);
+      if (h === "clash" || a === "clash") return false;
+      if (h !== "match" && a !== "match") return false;
+      return Math.abs(Date.parse(m.startDate) - t) < 6 * 3600e3;
     });
     if (!hit) return null;
     const lu = await mfaJSON(`${MFA}/matches/${hit.id}/lineup`, 60e3);

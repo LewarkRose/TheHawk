@@ -8,3 +8,11 @@ data/
 *.tmp
 _tmp_*
 _preview*.html
+
+# Research written in the repo so it can be read beside the code, not kept in
+# its history. GitHub Desktop pre-ticks every new file, so six notes nobody
+# asked for sat one click from being committed — the same accident data/ is
+# ignored to prevent. Delete these two lines to take a report into the repo on
+# purpose; that is a decision, not a default.
+research_notes/
+reports/

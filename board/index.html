@@ -599,9 +599,16 @@
         : `<p class="note">No market has earned one yet.</p>`;
       if (held.length) {
         $("#heldN").textContent = plural(held.length, "market");
-        // Why each one is out: too little evidence, or evidence that it hurts.
+        /* Why each one is out: too little evidence, or evidence that it
+           hurts. Shown in SIGMA, not in the raw gain, because the raw gain is
+           a sum of squared error over however many legs it took and so says
+           nothing on its own -- "+0.87" reads like a near miss and is actually
+           0.87 of this market's own noise. learn.json carries `sigma` per held
+           row from 2026-12-02; fall back to the gain where it does not. */
         $("#held").innerHTML = held.map((h) => `<span class="bchip">${esc(h.market || h.key)} <b>${
-          h.n < ((L && L.minN) || 500) ? `${h.n.toLocaleString()} legs` : `${h.gain >= 0 ? "+" : ""}${h.gain}`
+          h.n < ((L && L.minN) || 500) ? `${h.n.toLocaleString()} legs`
+          : h.sigma != null ? `${h.sigma >= 0 ? "+" : ""}${(+h.sigma).toFixed(1)}σ`
+          : `${h.gain >= 0 ? "+" : ""}${h.gain}`
         }</b></span>`).join("");
         $("#heldWrap").hidden = false;
       }

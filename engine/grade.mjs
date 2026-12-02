@@ -518,7 +518,64 @@ function learnShifts() {
 // only the PAIR'S SUM that is 0.00 by construction, because Over and Under are
 // mirrors. Match SoT Over really is low. The shift fitted to it still loses, and
 // the only honest reason to withhold it is that measurement, not a story.
-const LIVE_MIN_N = 500, LIVE_MIN_GAIN = 0.5;
+/* THE OLD BAR GOT EASIER THE MORE LEGS A MARKET HAD.
+
+   It was `LIVE_MIN_GAIN = 0.5` compared against `c.raw - c.adj`, and those two
+   are running SUMS of squared error, not means. So the bar was a fixed half a
+   Brier point however many legs it took to collect:
+
+     Player Fouls Committed  62,409 legs -> needed 0.00000801 a leg
+     a market at the floor      500 legs -> needed 0.00100000 a leg
+
+   125x stricter on the thin market, which is backwards: more evidence should
+   buy more confidence, not a lower bar. Read off the live board 2026-12-02,
+   eight of the ten corrections then in force were enormous and two were not:
+
+     Player Fouls Won      59,331 legs  +37.98   13.2 sigma
+     Player Fouls Committed 62,409      +30.98   12.7
+     Player Shots          56,768       +14.43    9.6
+     Player Tackles        37,920       +22.74    8.3
+     Player Shots on Target 32,386       +5.87    7.2
+     Score or Assist       21,636        +6.50    3.7
+     To Score at Any Time  16,489        +4.17    3.0
+     Player to Assist      17,233        +2.47    2.8
+     Corners · Under       17,728        +0.95    0.98  <-- live on noise
+     Corners · Over        17,035        +0.87    0.87  <-- live on noise
+
+   So the test is now the gain NEXT TO ITS OWN NOISE. Each leg contributes
+   (q-o)^2 - (p-o)^2 = (q-p)(q+p-2o); the only term that varies much is the
+   outcome, so the per-leg spread is about 2|q-p|sqrt(p(1-p)) and the sum of n
+   of them has that times sqrt(n). Every quantity is already stored -- `said`
+   and `adjSaid` give the mean |q-p|, `said` gives p-bar -- so this needs no new
+   recording and NO AB_VERSION bump, which matters: bumping it throws away all
+   589,739 legs of evidence and every correction goes dark until it refills.
+
+   THREE sigma, not two, because the estimate above assumes legs are
+   independent and they are not: a market like Player Fouls Won carries about
+   22 legs a match, all reading the same match's fouls, so the true spread is
+   wider than this and every sigma here is generous. Three is where a market
+   that only just passes is probably nearer one and a half. It costs a missed
+   improvement; the other way round moves prices on noise.
+
+   LIVE_MIN_N stays. A ratio alone would let a 40-leg market through on a
+   fluke, and the floor is the cheaper half of the answer. */
+const LIVE_MIN_N = 500, LIVE_MIN_SIGMA = 3;
+// The slope's own bar, still absolute -- see the note at slopeOk below for why
+// it cannot use the ratio yet. Named rather than written 0.5 twice: the gate
+// and the line that prints which rows would pass have to agree, and when they
+// were two literals one of them was a reference to a constant this commit had
+// already deleted. It would have thrown on the first run that reached it.
+const SLOPE_MIN_GAIN = 0.5;
+/* The spread of `raw - adj` if the shift did nothing. Returns 0 when the shift
+   is a no-op (then there is nothing to prove and nothing to let out) or when
+   the cell is empty. */
+const abSigma = (c) => {
+  if (!c || !(c.n > 0)) return 0;
+  const pbar = (c.said || 0) / c.n;
+  if (!(pbar > 0 && pbar < 1)) return 0;
+  const dbar = Math.abs((c.adjSaid || 0) - (c.said || 0)) / c.n;
+  return 2 * dbar * Math.sqrt(pbar * (1 - pbar) * c.n);
+};
 // Does the SLOPE help, on top of the shift that is already out? Graded in its
 // own block so the shift's 385,914 legs of evidence survive untouched. Three
 // readings of the same leg: raw, shift only, shift and slope.
@@ -584,21 +641,32 @@ function liveShifts(fits) {
   for (const [key, f] of Object.entries(fits)) {
     const c = ab[key];
     const gain = c ? +(c.raw - c.adj).toFixed(2) : 0;
-    if (c && c.n >= LIVE_MIN_N && gain >= LIVE_MIN_GAIN) {
+    const sd = abSigma(c);
+    const sigma = sd > 0 ? +(gain / sd).toFixed(2) : 0;
+    if (c && c.n >= LIVE_MIN_N && sd > 0 && sigma >= LIVE_MIN_SIGMA) {
       // The slope rides out only on its own evidence — the same bar again, read
       // off the block that grades it against the shift it would replace. Until
       // then the published slope is 1, which is exactly today's correction.
       const s = sab[key];
+      /* The slope keeps an absolute bar for now, deliberately. slopeTally
+         stores {shift, both} and no said/adjSaid, so the spread above cannot be
+         computed for it without a new field and a version bump that would throw
+         its evidence away. It has never published a slope other than 1, so
+         nothing is live on the weaker test; tighten it when it first would. */
       const sGain = s ? +(s.shift - s.both).toFixed(2) : 0;
-      const slopeOk = !!(s && s.n >= LIVE_MIN_N && sGain >= LIVE_MIN_GAIN);
+      const slopeOk = !!(s && s.n >= LIVE_MIN_N && sGain >= SLOPE_MIN_GAIN);
       live[key] = { shift: f.shift, slope: slopeOk ? f.slope : 1, pivot: f.pivot,
                     ...(slopeOk ? {} : { slopeHeld: f.slope, slopeN: s ? s.n : 0, slopeGain: sGain }) };
-    } else held.push({ key, n: c ? c.n : 0, gain });
+    } else held.push({ key, n: c ? c.n : 0, gain, sigma });
   }
   held.sort((a, b) => b.n - a.n);
   // Distrusted = enough evidence, and the correction demonstrably hurts.
   const trust = {};
-  for (const h of held) if (h.n >= LIVE_MIN_N && h.gain <= -LIVE_MIN_GAIN) trust[h.key] = TRUST_WEIGHT;
+  // The same scaling, mirrored. On the old absolute bar a big market was called
+  // harmful on a trivially negative sum -- Player to be Booked read -1.51 over
+  // 21,641 legs, which is well inside its own noise -- and that verdict sets
+  // trust to 0.8, telling the auto-builder to reach for the market last.
+  for (const h of held) if (h.n >= LIVE_MIN_N && h.sigma <= -LIVE_MIN_SIGMA) trust[h.key] = TRUST_WEIGHT;
   return { live, held, trust };
 }
 function abTally(shifts, leg, w) {
@@ -1925,7 +1993,9 @@ await writeFile(STATE_FILE, JSON.stringify(state));
 const CORR = liveShifts(learnShifts());
 await writeFile(path.join(ROOT, "data", "learn.json"), JSON.stringify({
   updated: new Date().toISOString(), ver: AB_VERSION,
-  minN: LIVE_MIN_N, minGain: LIVE_MIN_GAIN,
+  // minGain stays published as the number the Board labels a held row with, so
+  // an older deploy of the page keeps working; minSigma is the live rule.
+  minN: LIVE_MIN_N, minSigma: LIVE_MIN_SIGMA, minGain: 0.5,
   shifts: CORR.live, held: CORR.held,
   // What the auto-builder should reach for last. Separate from `shifts` because
   // it answers a different question — see TRUST_WEIGHT.
@@ -2044,10 +2114,12 @@ console.log(`[grade] recorded ${builtTickets} builder ticket(s) across ${predict
       .filter(([k]) => CORR.live[k] !== undefined)
       .reduce((s, [, c]) => s + (c.raw - c.adj), 0);
     console.log(`[grade] LIVE CORRECTIONS: ${Object.keys(CORR.live).length} market(s) applied, `
-      + `${CORR.held.length} withheld (need n>=${LIVE_MIN_N} and gain>=${LIVE_MIN_GAIN})  — `
+      + `${CORR.held.length} withheld (need n>=${LIVE_MIN_N} and gain>=${LIVE_MIN_SIGMA}σ)  — `
       + `gated worth ${(gatedGain / A.n * 1e4).toFixed(2)} per 10k vs ${(better * 1e4).toFixed(2)} ungated`);
     for (const h of CORR.held.slice(0, 6)) {
-      console.log(`[grade]   withheld ${h.key.padEnd(32)} n=${String(h.n).padStart(6)}  gain ${h.gain >= 0 ? "+" : ""}${h.gain}`);
+      console.log(`[grade]   withheld ${h.key.padEnd(32)} n=${String(h.n).padStart(6)}`
+        + `  gain ${h.gain >= 0 ? "+" : ""}${h.gain}  = ${h.sigma >= 0 ? "+" : ""}${h.sigma}σ`
+        + `${h.n >= LIVE_MIN_N && Math.abs(h.sigma) < LIVE_MIN_SIGMA ? "  (inside its own noise)" : ""}`);
     }
     // The slope, graded against the shift it would replace. A market only ever
     // rotates live once this says so; everything else publishes slope = 1.
@@ -2060,7 +2132,7 @@ console.log(`[grade] recorded ${builtTickets} builder ticket(s) across ${predict
       for (const [k, c, gain] of sRows.slice(0, 8))
         console.log(`[grade]   ${k.padEnd(32)} n=${String(c.n).padStart(6)}  slope ${(c.slope ?? 1).toFixed(3)}  `
           + `shift ${c.shift.toFixed(1)} vs both ${c.both.toFixed(1)}  ${gain >= 0 ? "+" : ""}${gain}`
-          + `${c.n >= LIVE_MIN_N && gain >= LIVE_MIN_GAIN ? "  ← LIVE" : ""}`);
+          + `${c.n >= LIVE_MIN_N && gain >= SLOPE_MIN_GAIN ? "  ← LIVE" : ""}`);
     } else {
       console.log(`[grade] slope A/B: ${S.n} leg(s) so far, no key has 200 yet`);
     }

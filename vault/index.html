@@ -1362,8 +1362,28 @@ ${says}
     if (placed) return +placed[1];
     return Date.parse(b.settledAt || "") || 0;
   }
+  /* THE SIXTH COPY OF THIS RULE, and the one the 2 Dec sweep missed. It had no
+     VOID arm, so a void bet fell to `: 0` — which is the LOST answer, against
+     this file's own header at the top: "VOID  bankroll += stake".
+
+     Three things read it and all three were wrong, one of them with money:
+
+       removeTicket  refunds `stake - payout`, meaning "undo what this ticket
+                     did to the balance". A void bet did nothing to it — the
+                     stake came off when it was logged and went back when it
+                     voided — so the refund must be ZERO. At payout 0 the
+                     refund was the FULL STAKE, so deleting a void ticket paid
+                     you its stake a second time and the bankroll grew.
+       the period    back = sum of payout, so a void read as a total loss, the
+       summary       same fault fixed in board/index.html and hawk-sync.js.
+       byPl          ranks tickets best to worst, so a void was listed as the
+                     worst ticket of the week at minus its stake.
+
+     profit() at the top of this file has had the arm all along, which is why
+     the page could show a correct total and a wrong "worst" beside it. */
   const payout = (b) => (b.status === "WON" ? (+b.potentialReturn || 0)
-    : b.status === "CASHED_OUT" ? (+b.cashOutAmount || 0) : 0);
+    : b.status === "CASHED_OUT" ? (+b.cashOutAmount || 0)
+    : b.status === "VOID" ? (+b.stake || 0) : 0);
 
   function weekRange(which) {
     const today = new Date(); today.setHours(0, 0, 0, 0);

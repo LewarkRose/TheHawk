@@ -951,6 +951,37 @@ const state = await loadState();
 const T = state.totals;
 T.upsets ||= newUpsets();
 T.upsetNet ||= newUpsetNet();
+
+/* EVERY STALE VERSION, SWEPT, BEFORE ANYTHING IS GRADED.
+
+   The same reset runs per leg further down, and that is where it belongs —
+   a market's record restarts the first time a leg of it is graded under a
+   new model version. But it only runs if such a leg turns up, and the
+   correction table is rebuilt at the END of every run whether one did or
+   not. So a market could publish a shift fitted under the old version for
+   as long as it went ungraded, which on a quiet day is days.
+
+   That is not hypothetical: on 2026-12-02 the card markets carried a live
+   shift from a version that had already been replaced, the two sides of
+   every team-cards line summed to 102%, and the safety test stopped the
+   deploy twice. Sweeping here makes the reset depend on the version
+   changing, which is the actual event, rather than on a fixture happening
+   to finish.
+
+   Cheap and idempotent: it compares a number already stored against one in
+   the engine, and a key that matches is left completely alone. */
+{
+  const MV = HAWK.MODEL_VERSION || {};
+  for (const [key, g] of Object.entries(T.byKey || {})) {
+    const want = MV[key] || 1;
+    if ((g.ver || 1) === want) continue;
+    console.log(`[grade] ${key}: model v${want} — record and A/B start over (was ${g.n} legs)`);
+    T.byKey[key] = { n: 0, p: 0, won: 0, ver: want };
+    if (T.keyBands) delete T.keyBands[key];
+    if (T.ab && T.ab.byKey) delete T.ab.byKey[key];
+    if (T.slopeAB && T.slopeAB.byKey) delete T.slopeAB.byKey[key];
+  }
+}
 // A one-off head start. state.done keeps the last four days of {probs, ft} for the
 // Scores page, which is the same pairing this tally wants, so the first run seeds
 // itself from matches already graded instead of starting empty. Guarded by a flag
@@ -1282,6 +1313,30 @@ for (const [id, pr] of Object.entries(state.pending)) {
         console.log(`[grade] ${key}: model v${ver} — starting its record over (was ${had.n} legs)`);
         T.byKey[key] = { n: 0, p: 0, won: 0, ver };
         if (T.keyBands) delete T.keyBands[key];
+        /* AND THE EVIDENCE THAT LETS A CORRECTION OUT, which this did not
+           touch — the bug that stopped the site deploying on 2026-12-02.
+
+           byKey is the MEASUREMENT a shift is fitted from. T.ab is the
+           walk-forward A/B that GATES it: liveShifts publishes a shift only
+           once that market's own A/B has 500 legs and shows a gain. Resetting
+           one without the other leaves a market able to publish a correction
+           fitted on a handful of fresh legs, waved through by evidence
+           gathered under the model that was just replaced.
+
+           It happened the same day it was written. The card markets were
+           bumped 2 -> 3 on 2026-12-01 because the settler had been counting
+           "no card data" as a goalless booking match; byKey restarted and
+           refilled overnight, T.ab kept its old legs from exactly that buggy
+           era, and the gate let two freshly-fitted shifts straight out. On a
+           small sample Over and Under are not mirror images, both came back
+           positive, and the two sides of every team-cards line summed to
+           102%. The safety test refused to deploy — which is the only reason
+           this was caught rather than shipped.
+
+           slopeAB goes too: it grades a slope against the shift it would
+           replace, so it is evidence about the same dead model. */
+        if (T.ab && T.ab.byKey) delete T.ab.byKey[key];
+        if (T.slopeAB && T.slopeAB.byKey) delete T.slopeAB.byKey[key];
       }
       tally(T.byKey[key], leg.p, w);
       // The same split again, but per market: one figure per market says

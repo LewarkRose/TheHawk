@@ -198,9 +198,16 @@
 
      Player to be Booked is NOT bumped: a booking leg settles off that player's
      own card row, which the same fix did not touch. */
+  /* 4, not 3, for the card markets — and the bump is the FIX, not a new
+     measurement. They went to 3 yesterday when the settler stopped inventing
+     zeros, which restarted byKey but left T.ab holding the old era's legs, so
+     the gate waved a shift through on evidence about a model that no longer
+     exists. grade.mjs now clears the A/B alongside the record; this bump is
+     what makes that branch run again for these six keys, since the version
+     has already changed once and would otherwise match. */
   const MODEL_VERSION = { "Player Tackles": 3, "Player Offsides": 2,
-                          "Total Cards · Over": 3, "Total Cards · Under": 3,
-                          "Team Cards · Over": 3, "Team Cards · Under": 3 };
+                          "Total Cards · Over": 4, "Total Cards · Under": 4,
+                          "Team Cards · Over": 4, "Team Cards · Under": 4 };
   // ---------------------------------------------------------------------------
   // Derbies
   // ---------------------------------------------------------------------------

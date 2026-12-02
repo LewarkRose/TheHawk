@@ -911,7 +911,20 @@ const ESPN_S365 = {
    fine: a few hundred player-matches a season settles a unit question, which is
    a different job from the ESPN block's. */
 const UEFA_VERSION = 1;
-const UEFA_FIELDS = ["minutes", "shots", "sot", "goals", "assists", "fouls", "fouled", "offsides", "saves"];
+/* `tackles` is in here and `tacklesWon` is not, and the split is the feed's.
+   Measured across three matches in each competition, 2026-12-02:
+
+     Champions League   383 stat names, all 13 fields HAWK settles on
+     Europa League      185 stat names, 12 — no tackles_won
+     Conference League  200 stat names, 12 — no tackles_won
+
+   So the MADE count can be cross-checked in all three, which is what this list
+   does: readS365 maps the "tackles" key to the denominator of 365Scores'
+   "won/made" string, so the comparison below is made-against-made. Only the
+   Champions League can answer WHICH half is which, and that is tackleUnit's
+   job, which skips a row lacking either UEFA field. */
+const UEFA_FIELDS = ["minutes", "shots", "sot", "goals", "assists", "fouls", "fouled",
+                     "tackles", "offsides", "saves"];
 const newUefa = () => ({
   ver: UEFA_VERSION, matches: 0, noComp: 0, resolved: 0, unresolved: 0,
   players: 0, unmatched: 0, unused: 0,
@@ -928,6 +941,9 @@ const newUefa = () => ({
 const UEFA_S365 = {
   minutes: "Minutes", shots: "Total Shots", sot: "Shots On Target", goals: "Goals",
   assists: "Assists", fouls: "Fouls Made", fouled: "Was Fouled",
+  // readS365 special-cases this key and takes the DENOMINATOR of "2/3 (66.7%)",
+  // so it lines up with UEFA's `tackles` (made) rather than its `tackles_won`.
+  tackles: "Tackles Won",
   offsides: "Offsides", saves: "Goalkeeper Saves",
 };
 // "2/3 (66.7%)" -> [won, made]. Null unless BOTH halves are there: a bare

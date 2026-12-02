@@ -1182,6 +1182,33 @@ PL_SPORTS = {
     "Liga Portugal": "soccer_primeira_liga", "Brasileirão": "soccer_brasileirao",
     "Argentina Primera": "soccer_argentina_primera", "Scottish Premiership": "soccer_scottish_premiership",
     "Saudi Pro League": "soccer_saudi_pro",
+    # Added 2026-12-02. These six were carried by PropLine all along and never
+    # asked for, so every player prop on a cup tie or a European night was
+    # HAWK's own estimate with nothing to check it against -- found on
+    # Juventus v Sassuolo, where Bet365 prices 21 markets and HAWK had no prop
+    # reference for a single player.
+    #
+    # Keys taken from the provider's own public docs dump,
+    # https://prop-line.com/llms-full.txt (no key needed; /v1/sports needs one
+    # and the key is a GitHub secret). It lists 29 soccer keys, which is also
+    # how it is known that the rest of HAWK's competitions CANNOT be added:
+    # there is no FA Cup, no Coupe de France, no Conference League, no Maltese
+    # FA Trophy, and nothing for the Belgian, Turkish, Greek, Austrian, Swiss,
+    # Danish or Swedish top flights. Those keep Unibet alone (KAMBI_PATH in
+    # builder/engine.js), which prices scorer, assist, score-or-assist and
+    # shots on target and nothing else.
+    #
+    # This does NOT raise the spend. The batch below is hard-capped at
+    # PROPS_PER_RUN and sorted by kick-off, so more competitions change WHICH
+    # matches get priced, not how many calls go out -- only the one event
+    # lookup per league present in that batch is new, which is why the sum
+    # beside PROPS_PER_RUN counts leagues as well as matches.
+    "Champions League": "soccer_uefa_champions_league",
+    "Europa League": "soccer_uefa_europa_league",
+    "EFL Cup": "soccer_england_efl_cup",
+    "Copa del Rey": "soccer_spain_copa_del_rey",
+    "Coppa Italia": "soccer_italy_coppa_italia",
+    "DFB-Pokal": "soccer_germany_dfb_pokal",
 }
 # PropLine market -> (HAWK prop key, how to read the line from an outcome)
 PL_MARKETS = {

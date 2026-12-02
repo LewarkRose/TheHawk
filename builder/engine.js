@@ -3117,6 +3117,40 @@
         an.refEvent = ref.event;
       }
     } catch (e) { console.warn("[hawk] Unibet prices:", e.message); }
+    /* WHAT IS BEHIND A PLAYER PRICE, SAID OUT LOUD.
+
+       Neither existing guard can answer this. `bookDepth[league]` reports
+       markets Bet365 does not offer in a LEAGUE, and a competition the depth
+       report has never measured is simply absent from it, so a cup tie drew no
+       warning at all. `priceBookMissing` cannot either: Bet365 IS in the feed
+       for these games — 21 markets on Juventus v Sassuolo, more than on that
+       night's Premier League game. The gap was never the match odds, it was
+       that PropLine had never been asked for the competition, which is now
+       fixed for six of them in engine/sources.py and is permanent for the FA
+       Cup, Coupe de France, Conference League and Maltese FA Trophy.
+
+       Driven by what actually happened to these legs, NOT by a copy of
+       PL_SPORTS in this file — two copies of that list is how they drift apart,
+       and the outcome is the honest test anyway: a competition can be in the
+       table and still return nothing on the night.
+
+       Only the two cases a reader can act on. The share of player legs left
+       unpriced is large on EVERY match, because the catalogue offers far more
+       player legs than any book quotes, so warning on that would fire always
+       and mean nothing. */
+    const playerLegs = Object.values(legs).filter((l) => l.kind === "player");
+    const pricedLegs = playerLegs.filter((l) => l.refPrice > 1);
+    if (playerLegs.length && !pricedLegs.length)
+      an.warnings.push(`No bookmaker price was found for any of the ${playerLegs.length} player legs here, so every one is HAWK's own estimate — the value rows on them compare HAWK against itself and mean nothing. The chances are still built from real player history.`);
+    else if (playerLegs.length && pricedLegs.length && !an.refFile)
+      // States what IS, not why. The page cannot tell "PropLine does not carry
+      // this competition" (permanent — FA Cup, Coupe de France, Conference
+      // League, Maltese FA Trophy) from "the file is not built yet" (a match
+      // inside PROPS_HOURS that no scheduled run has reached, which is every
+      // match right after a push, since push runs skip props). An earlier
+      // draft of this blamed the competition and would have been wrong on a
+      // Premier League match 21 hours out.
+      an.warnings.push(`No published multi-bookmaker prices for this match, so player prices here are ${REF_BOOK}'s alone — ${pricedLegs.length} of ${playerLegs.length} legs. ${REF_BOOK} quotes scorer, assist, score-or-assist and shots on target; fouls, tackles, cards and saves are HAWK's own estimate.`);
     const json = matchJSON(an, sim, squads, legs);
     keep(id, { t: Date.now(), an, legs, json });
     return json;

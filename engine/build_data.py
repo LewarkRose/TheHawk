@@ -93,6 +93,14 @@ MAX_AGE = {"profiles": dt.timedelta(days=10), "results365": dt.timedelta(days=60
 #   1,000 a day  /  12 runs  =  83 per run, including the event lookups
 #   less ~8 leagues of those =  75, and 55 leaves real headroom
 #
+# The league term grew on 2026-12-02, when PL_SPORTS went from 14 competitions
+# to 20 (the six PropLine carried and was never asked for). It is one event
+# lookup per league PRESENT IN THE BATCH, not per league in the table, and the
+# batch is still capped at PROPS_PER_RUN — so the worst case is 55 matches all
+# in different competitions, 55 + 20 = 75 per run, 900 a day, still inside the
+# cap. No guessing needed: the run now prints props["leagues"], so check that
+# against this sum rather than re-deriving it.
+#
 # RUNS_PER_DAY stays at the CRON's rate, not the measured 4: it is a ceiling for
 # the cap sum, and sizing it to today's throttling would blow the quota the day
 # GitHub starts delivering what it is asked for.
@@ -427,9 +435,20 @@ def main(out_dir):
         for f, fid in soon:
             by_league.setdefault(f["league"], []).append((f, fid))
         calls = 0
+        # A LEAGUE WHOSE EVENT LOOKUP RETURNS NOTHING IS SILENT OTHERWISE.
+        # pl_events returns [] both for "PropLine does not carry this
+        # competition" and for "the key is wrong", and every match under it
+        # then falls to the `missing`/`reused` arms, which look exactly like a
+        # quiet night. Six competitions were added on 2026-12-02 from the
+        # provider's docs rather than from a live /sports call, so the run has
+        # to be able to say that one of them is not really there. Same shape as
+        # the cross-check sources in .github/workflows/hawk.yml.
+        empty = []
         for league, games in by_league.items():
             events = sources.pl_events(league, pl_key)
             calls += 1
+            if not events:
+                empty.append(f"{league} ({sources.PL_SPORTS[league]}, {len(games)} match(es) asked)")
             for f, fid in games:
                 ev = next((e for e in events
                            if sources.name_similarity(f["home"], e.get("home_team", "")) > 0.7
@@ -446,6 +465,10 @@ def main(out_dir):
                 else:
                     props["missing"] += 1
         print(f"player prices: {props['fresh']} matches ({props['legs']} legs), {props['reused']} kept, {props['missing']} without")
+        if empty:
+            problems.append("PropLine returned no events for " + "; ".join(empty))
+        props["leagues"] = len(by_league)
+        props["emptyLeagues"] = len(empty)
         projected = calls * RUNS_PER_DAY
         note = "OVER THE CAP — lower PROPS_PER_RUN or slow the cron" if projected > PL_DAILY_LIMIT else "within the free key"
         print(f"player prices: {calls} PropLine requests this run -> ~{projected}/day at {RUNS_PER_DAY} runs ({note}, limit {PL_DAILY_LIMIT})")

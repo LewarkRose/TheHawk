@@ -919,6 +919,26 @@ const publishedLines = () =>
 // shape, and shape is the only reason this record exists
 const publishedPropLines = () =>
   Object.fromEntries(Object.entries(T.propLine || {}).filter(([, v]) => v.n >= PUBLISH_LINE_MIN));
+/* HOW OFTEN A PROP LEG CANNOT BE GRADED AT ALL, per league and market.
+   This is the MECHANISM behind the settler damage above, measured instead of
+   inferred: a leg comes back "unknown" exactly when the feed published no
+   value for the stat, or published nothing for that match at all. The three
+   competitions that had to have their record thrown away should show a high
+   unknown share here and the healthy leagues a low one -- and if they do, the
+   next version of that decision is made from this table rather than from the
+   calibration it is supposed to fix, which is the circularity the note on
+   SETTLE_VERSION refuses.
+   Nothing reads it yet, deliberately. It is here to accumulate. */
+const PUBLISH_GAP_MIN = 25;
+const publishedPropGap = () => {
+  const out = {};
+  for (const [league, keys] of Object.entries(T.propGap || {})) {
+    const kept = Object.fromEntries(Object.entries(keys)
+      .filter(([, v]) => (v.unknown || 0) + (v.graded || 0) >= PUBLISH_GAP_MIN));
+    if (Object.keys(kept).length) out[league] = kept;
+  }
+  return out;
+};
 const PUBLISH_LEAGUE_KEY_MIN = 10;
 const publishedLeagueKeys = () => {
   const out = {};
@@ -929,6 +949,8 @@ const publishedLeagueKeys = () => {
   return out;
 };
 const tally = (b, p, won) => { b.n++; b.p = +(b.p + p).toFixed(4); if (won) b.won++; };
+const propGap = (league, market) =>
+  (((T.propGap ||= {})[league] ||= {})[market] ||= { unknown: 0, graded: 0 });
 
 // Last run's state: kept by the Action's cache; if that's missing, the copy on
 // the published site; if neither exists, this is the first run.
@@ -1075,6 +1097,82 @@ if ((state.fitVer || 1) !== FIT_VERSION) {
   state.fitVer = FIT_VERSION;
   console.log(`[grade] statFit: v${FIT_VERSION} — stat fit starting over (discarded ${had} match-stat row(s) that counted a missing total as zero)`);
 }
+/* THE SETTLER CHANGED WHAT A PROP LEG MEANS, SO THE PROP RECORD RESTARTS.
+
+   hawk-settle.js used to settle a player prop as LOST when the feed published
+   no value for the stat -- a missing number read as a zero. It now returns
+   "unknown" for that, and additionally for a leg that MISSES its line in a
+   match where nothing counted the stat at all (`countedIn`, hawk-settle.js:316
+   and :322). Those legs go ungraded instead of wrongly lost.
+
+   Nothing swept what the old rule had already written down. Measured off the
+   live board, 2026-12-02, player props by competition:
+
+     FA Cup          5,866 legs  -24.80 pts/100
+     Copa del Rey    2,661 legs  -19.30
+     Internationals    762 legs   -8.65
+     ---- a clear gap, then the whole rest of the board ----
+     DFB-Pokal       4,210 legs   -4.26
+     Serie B         9,606 legs   -2.95
+     ... 33 more leagues, -2.9 to +1.3
+
+   Pooled, player props read -1.03 pts/100 over 433,909 legs. Without those
+   three they read -0.57. So roughly HALF of all measured player-prop optimism
+   is manufactured losses, carried by 2.1% of the legs.
+
+   WHY THE WHOLE RECORD AND NOT THOSE THREE CELLS. Picking the leagues that
+   look worst and deleting them is how you fit to noise: the selection would be
+   made from the very number it is meant to correct. The mechanism is not
+   "these competitions" either -- it is "this MATCH published no stat block",
+   which is a per-match fact and not recoverable from a running sum. And it is
+   not where it first appears to be: the three are nothing like the other cups
+   (DFB-Pokal, EFL Cup and Coppa Italia are all in the healthy range) and one
+   of them is not a cup at all. A cup-shaped exclusion would have dropped 6,087
+   good legs and missed Internationals entirely.
+
+   So the principled move is the one FIT_VERSION just made for statFit: what
+   was measured under the old rule was measured about something else, and it
+   starts again. It is also cheap, which is what decided it -- the gate asks
+   for LIVE_MIN_N = 500 legs, not for all-time depth, and props grade at 187.8
+   legs a match across the eight markets:
+
+     Fouls Committed 41/match   Shots 37   Fouls Won 39   SoT 21
+     Tackles 21                 Booked 14  Assist 11      Offsides 2.4
+
+   At twenty-odd graded matches a day, seven of the eight are back over the
+   gate's bar inside a day or two and Offsides inside about a week. LEARN_MIN
+   is 30, so the measurement itself is back in hours.
+
+   byMarket is deliberately left alone: it keeps every leg ever graded by the
+   model that priced it and never resets. byLeague cannot be reset per key at
+   all -- it has no market dimension -- so the three competitions' prop legs
+   stay inside their league rows there. That is the known limitation, not an
+   oversight; see the note on dropFromLadders.
+
+   Bump this when the SETTLER's rules change, not when a model does -- that is
+   MODEL_VERSION's job, and the two are independent. */
+const SETTLE_VERSION = 1;
+if ((state.settleVer || 0) !== SETTLE_VERSION) {
+  let legs = 0, keys = [];
+  for (const key of Object.keys(T.byKey || {})) {
+    if (!key.startsWith("Player ")) continue;      // every learnKey a `p:` leg produces
+    legs += (T.byKey[key] || {}).n || 0;
+    keys.push(key);
+    T.byKey[key] = { n: 0, p: 0, won: 0, ver: (T.byKey[key] || {}).ver || 1 };
+    if (T.keyBands) delete T.keyBands[key];
+    // The gate's evidence goes with the measurement, for the reason spelt out
+    // at the per-leg reset below: a shift fitted on the clean record, waved
+    // through by an A/B that graded the shift fitted on the poisoned one, is
+    // exactly the failure that stopped the deploy on 2026-12-02.
+    if (T.ab && T.ab.byKey) delete T.ab.byKey[key];
+    if (T.slopeAB && T.slopeAB.byKey) delete T.slopeAB.byKey[key];
+    dropFromLadders(T, key);
+  }
+  state.settleVer = SETTLE_VERSION;
+  console.log(`[grade] settler v${SETTLE_VERSION} — player-prop record starting over `
+    + `(${legs} leg(s) across ${keys.length} market(s) were graded under the rule that `
+    + `settled a missing stat as a loss)`);
+}
 const CLV_VERSION = 2;
 if ((state.clvVer || 1) !== CLV_VERSION) {
   const had = Object.values(T.clv || {}).reduce((a, c) => a + (c.n || 0), 0);
@@ -1198,6 +1296,10 @@ for (const [id, pr] of Object.entries(state.pending)) {
         unknownTackles.push({ side: t[1], need: +t[2] || 1, p: leg.p,
           player: leg.player || String(leg.label || "").split(/:| to /)[0] });
       }
+      // "void" is a different thing and must not land here: it means he did not
+      // play, which the feed told us. "unknown" means nobody counted.
+      if (r === "unknown" && pr.league && String(leg.id || "").startsWith("p:"))
+        propGap(pr.league, leg.market).unknown++;
     }
     if (r !== "won" && r !== "lost") continue;   // didn't play, or no data
     const w = r === "won";
@@ -1233,6 +1335,9 @@ for (const [id, pr] of Object.entries(state.pending)) {
       gradedTackles.push({ p: leg.p, won: w });
     n++; said += leg.p; if (w) won++;
     tally(T.byMarket[leg.market] ||= { n: 0, p: 0, won: 0 }, leg.p, w);
+    // the other half of the same denominator, so the share is readable
+    if (pr.league && String(leg.id || "").startsWith("p:"))
+      propGap(pr.league, leg.market).graded++;
     // HAWK vs the closing line on this exact leg (see closingChance above).
     const cc = closingChance(leg, f);
     if (cc) {
@@ -1832,6 +1937,7 @@ await writeFile(path.join(ROOT, "data", "graded.json"), JSON.stringify({
   keyBands: T.keyBands || {},
   recent: T.recent.slice(0, KEEP_RECENT), upsets: T.upsets, upsetNet: T.upsetNet || [],
   statFit: T.statFit || {}, byLeagueKey: publishedLeagueKeys(),
+  propGap: publishedPropGap(), propGapMin: PUBLISH_GAP_MIN, settleVer: SETTLE_VERSION,
   // Which markets the price book does not price, per league. The builder reads
   // data/bookdepth.json rather than this; this is so the Board can show the
   // evidence behind it — how many fixtures each verdict rests on.

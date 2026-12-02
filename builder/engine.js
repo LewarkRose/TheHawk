@@ -1918,8 +1918,33 @@
     // and doesn't hold on — Bet365 has already paid it.
     const resLeg = (side, name, g, o) => {
       const win = mask(n, (s) => g[s] > o[s]);
-      if (!earlyPayout) return add(`res:${side}`, `Result: ${name}`, "Full Time Result", "result", win);
       const up = sim.twoUp[side];
+      /* WHAT THE EARLY-PAYOUT BONUS IS WORTH, kept whatever the EP setting is.
+
+         This is the only probability HAWK adds out of its own head on a result
+         market. Everywhere else on it the model is set aside and the number is
+         Bet365's own price de-margined — so on a result leg the EP bonus IS the
+         edge HAWK reports, all of it. On Real Sociedad v Real Madrid,
+         2026-12-02, it was 3.13 points on the home side: enough to turn a leg
+         priced at -5% EV into +14%.
+
+         And nothing had ever measured it. grade.mjs runs with earlyPayout off
+         by design — raw is what the model is graded on — so a leg carrying the
+         bonus has never reached the record, while the live app prices with it
+         on and the Vault settles with it on. The half that is validated is not
+         the half that is bet.
+
+         Two numbers, because they answer different questions. `twoUp` is the
+         model's chance this side ever goes two clear, which is the mechanism.
+         `bonus` is the chance it does AND then fails to win, which is the money
+         — a side that goes two up and holds on was winning anyway and the
+         concession was worth nothing. Both are compared against what happened
+         in grade.mjs; see epTally there. Changes no price. */
+      ((sim.epFit ||= {}))[side] = {
+        twoUp: +mean(up).toFixed(4),
+        bonus: +mean(mask(n, (s) => up[s] && !win[s])).toFixed(4),
+      };
+      if (!earlyPayout) return add(`res:${side}`, `Result: ${name}`, "Full Time Result", "result", win);
       add(`res:${side}`, `Result: ${name}`, "Full Time Result", "result", mask(n, (s) => win[s] || up[s]), { ep: true, pNoEp: mean(win) });
     };
     resLeg("home", home, hg, ag);
@@ -3322,6 +3347,8 @@
       refSource: an.refFile || an.refEvent
         ? { ...(an.refFile || {}), ...(an.refEvent ? { event: an.refEvent } : {}) } : null,
       upset: upsetRadar(an, M, squads, sim.exp), tie: tieInfo(an),
+      // see resLeg — the early-payout model, published so it can be graded
+      epFit: sim.epFit || null,
     };
   }
   /* TEAM NEWS, WITH THE ONE THING THAT MAKES IT ANALYSIS.

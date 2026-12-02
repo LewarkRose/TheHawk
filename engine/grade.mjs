@@ -1017,6 +1017,26 @@ const publishedLeagueKeys = () => {
   return out;
 };
 const tally = (b, p, won) => { b.n++; b.p = +(b.p + p).toFixed(4); if (won) b.won++; };
+/* IS THE EARLY-PAYOUT MODEL RIGHT? Recorded per league and in ALL, two cells
+   each: `twoUp` (did this side ever go two clear) and `bonus` (did it, and then
+   fail to win — the half that is actually worth money). `said` is what HAWK
+   predicted before the match, `got` is what happened. said/n against got/n is
+   the calibration, read exactly the way byKey is read.
+
+   It needs no new source: engine.js now publishes both chances on the match
+   object whatever the EP setting is, and hawk-settle.js has computed the truth
+   from the goal events since Early Payout was first settled — it walks the
+   goals and sets twoUp.home / twoUp.away, and leaves it null when the goals do
+   not reconcile with the score, which is the one case this must skip rather
+   than guess at. */
+const epTally = (league, kind, said, got) => {
+  const E = (T.epFit ||= {});
+  for (const k of ["ALL", league]) {
+    if (!k) continue;
+    const c = ((E[k] ||= {})[kind] ||= { n: 0, said: 0, got: 0 });
+    c.n++; c.said = +(c.said + said).toFixed(4); if (got) c.got++;
+  }
+};
 const propGap = (league, market) =>
   (((T.propGap ||= {})[league] ||= {})[market] ||= { unknown: 0, graded: 0 });
 
@@ -1812,6 +1832,22 @@ for (const [id, pr] of Object.entries(state.pending)) {
   // Matches as well as legs: one match brings hundreds of legs and they share a
   // referee, two teams and one afternoon, so they are nowhere near independent.
   // A league needs MATCHES behind it before its number is worth reading.
+  /* The early-payout model against what happened. Once per match and per side,
+     not per leg: the question is about the match, and a result market has one
+     home leg and one away leg by construction. f.twoUp is null when the goal
+     events do not add up to the final score — the settler refuses to guess
+     there and so does this. */
+  if (pr.epFit && f.twoUp) {
+    const ft = f.ft || [];
+    for (const side of ["home", "away"]) {
+      const e = pr.epFit[side];
+      if (!e || !(e.twoUp >= 0)) continue;
+      const wentUp = !!f.twoUp[side];
+      const won = side === "home" ? ft[0] > ft[1] : ft[1] > ft[0];
+      epTally(pr.league, "twoUp", e.twoUp, wentUp);
+      if (e.bonus >= 0) epTally(pr.league, "bonus", e.bonus, wentUp && !won);
+    }
+  }
   if (pr.league && T.byLeague && T.byLeague[pr.league]) T.byLeague[pr.league].matches++;
   T.matches++; T.legs += n; graded++;
   // Week by week (Monday to Sunday, by kick-off) for the Vault's weekly report.
@@ -1903,6 +1939,8 @@ for (const league of HAWK.LEAGUES) {
         // matches means the all-match card record would hide a 1.18x factor
         // whether it is right or wrong.
         ...(m.derby ? { derby: m.derby } : {}),
+        // the early-payout model's two chances per side, for epTally above
+        ...(m.epFit ? { epFit: m.epFit } : {}),
         legs: m.legs.filter((l) => !l.low_data).map((l) => ({ id: l.id, market: l.market, p: +(l.pRaw ?? l.p).toFixed(4),
                                                              ...(l.player ? { player: l.player } : {}) })),
         upset: m.upset ? { level: m.upset.level, fav: m.upset.fav, favFail: +m.upset.favFail.toFixed(3),
@@ -2046,6 +2084,7 @@ await writeFile(path.join(ROOT, "data", "graded.json"), JSON.stringify({
   statFit: T.statFit || {}, byLeagueKey: publishedLeagueKeys(),
   propGap: publishedPropGap(), propGapMin: PUBLISH_GAP_MIN, settleVer: SETTLE_VERSION,
   propMarkets: (T.propMarkets || []).slice().sort(),
+  epFit: T.epFit || {},
   // Which markets the price book does not price, per league. The builder reads
   // data/bookdepth.json rather than this; this is so the Board can show the
   // evidence behind it — how many fixtures each verdict rests on.
@@ -2158,6 +2197,16 @@ console.log(`[grade] recorded ${builtTickets} builder ticket(s) across ${predict
       console.log(`[grade]   withheld ${h.key.padEnd(32)} n=${String(h.n).padStart(6)}`
         + `  gain ${h.gain >= 0 ? "+" : ""}${h.gain}  = ${h.sigma >= 0 ? "+" : ""}${h.sigma}σ`
         + `${h.n >= LIVE_MIN_N && Math.abs(h.sigma) < LIVE_MIN_SIGMA ? "  (inside its own noise)" : ""}`);
+    }
+    // The early-payout model: the one chance on a result market that is HAWK's
+    // own rather than the book's price read back.
+    const EP = (T.epFit || {}).ALL || {};
+    for (const [kind, label] of [["twoUp", "goes 2 clear"], ["bonus", "2 clear AND fails to win"]]) {
+      const c = EP[kind];
+      if (!c || !c.n) continue;
+      const said = 100 * c.said / c.n, got = 100 * c.got / c.n;
+      console.log(`[grade] EARLY PAYOUT ${label.padEnd(24)} n=${String(c.n).padStart(6)}  `
+        + `said ${said.toFixed(2)}%  happened ${got.toFixed(2)}%  ${got - said >= 0 ? "+" : ""}${(got - said).toFixed(2)} pts`);
     }
     // The slope, graded against the shift it would replace. A market only ever
     // rotates live once this says so; everything else publishes slope = 1.

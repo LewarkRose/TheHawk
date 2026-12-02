@@ -19,6 +19,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import * as FotMob from "./fotmob.mjs";
 import * as ESPN from "./espn.mjs";
+import * as UEFA from "./uefa.mjs";
 import * as Archive from "./archive.mjs";
 import * as BookDepth from "./bookdepth.mjs";
 import { closingChanceFor, closingChancesAll } from "./grade-demargin.mjs";
@@ -889,6 +890,103 @@ const ESPN_S365 = {
   shots: "Total Shots", sot: "Shots On Target", goals: "Goals", assists: "Assists",
   fouls: "Fouls Made", fouled: "Was Fouled", offsides: "Offsides", saves: "Goalkeeper Saves",
 };
+/* UEFA — RECORDED, NEVER APPLIED, like the ESPN block above it, and for a
+   sharper reason than density.
+
+   It is the only source HAWK has that publishes `tackles` and `tackles_won` as
+   SEPARATE fields. 365Scores publishes one string, "2/3 (66.7%)", and which
+   half to read has now produced three contradictory accounts in these files and
+   one wrong commit: TACKLE_SCALE's own comment asserts totalTackle "IS
+   challenges made" on a 562-against-564 comparison in which both sides were
+   read the same way, so it showed the two sources agreed and not what either
+   counted. Every attempt to settle this has compared one ambiguous reading
+   against another.
+
+   `tackleUnit` below ends that. It tests all FOUR pairings — 365Scores'
+   numerator and denominator against UEFA's won and made — and lets the counts
+   say which mapping is right. One of them will match and the others will not,
+   and no story is required.
+
+   Only the three UEFA club competitions, so this will never be dense. That is
+   fine: a few hundred player-matches a season settles a unit question, which is
+   a different job from the ESPN block's. */
+const UEFA_VERSION = 1;
+const UEFA_FIELDS = ["minutes", "shots", "sot", "goals", "assists", "fouls", "fouled", "offsides", "saves"];
+const newUefa = () => ({
+  ver: UEFA_VERSION, matches: 0, noComp: 0, resolved: 0, unresolved: 0,
+  players: 0, unmatched: 0, unused: 0,
+  fields: Object.fromEntries(UEFA_FIELDS.map((k) => [k,
+    { n: 0, differ: 0, gap: 0, only365: 0, onlyUefa: 0, silentZero: 0, silentNonZero: 0, silentGap: 0 }])),
+  /* The four pairings. `s365NumIsWon` counts players where 365Scores' NUMERATOR
+     equals UEFA's tackles_won, `s365DenIsMade` where its DENOMINATOR equals
+     UEFA's tackles, and the two crossed readings are there so a coincidence
+     cannot be mistaken for a match — if the crossed pair scores as well as the
+     straight one, the sample is telling you nothing. */
+  tackleUnit: { n: 0, s365NumIsWon: 0, s365DenIsMade: 0, s365NumIsMade: 0, s365DenIsWon: 0,
+                sumS365Num: 0, sumS365Den: 0, sumUefaWon: 0, sumUefaMade: 0 },
+});
+const UEFA_S365 = {
+  minutes: "Minutes", shots: "Total Shots", sot: "Shots On Target", goals: "Goals",
+  assists: "Assists", fouls: "Fouls Made", fouled: "Was Fouled",
+  offsides: "Offsides", saves: "Goalkeeper Saves",
+};
+// "2/3 (66.7%)" -> [won, made]. Null unless BOTH halves are there: a bare
+// number is not this shape and must not be guessed at from one side.
+const s365Tackles = (raw) => {
+  const m = /^(\d+)\s*\/\s*(\d+)/.exec(String(raw ?? ""));
+  return m ? [+m[1], +m[2]] : null;
+};
+async function uefaCheck(pr, f) {
+  const U = (T.uefa ||= newUefa());
+  if ((U.ver || 1) !== UEFA_VERSION) Object.assign(U, newUefa());
+  if (!UEFA.COMPETITIONS[pr.league]) { U.noComp++; return; }
+  U.matches++;
+  const id = await UEFA.findMatch(pr.league, pr.kickoff, pr.home, pr.away, HAWK._internals.nameSimilarity);
+  if (!id) { U.unresolved++; return; }
+  const up = await UEFA.playerStats(id);
+  if (!up) { U.unresolved++; return; }
+  U.resolved++;
+  for (const side of ["home", "away"]) {
+    const all = up[side] || [], played = all.filter((r) => r.played);
+    U.unused += all.length - played.length;
+    const index = FotMob.byLastName(played);
+    for (const p of (f.players || {})[side] || []) {
+      if (!(p.minutes > 0)) continue;
+      const q = index.get(FotMob.lastName(p.name));
+      if (!q) { U.unmatched++; continue; }
+      U.players++;
+      for (const key of UEFA_FIELDS) {
+        const a = readS365(key, (p.stats || {})[UEFA_S365[key]]);
+        const b = q.stats[key];
+        const c = U.fields[key];
+        // UEFA OMITS a statistic rather than writing zero — measured, not
+        // assumed: a goalkeeper has no `tackles` entry at all. So an absent
+        // value here is an absence and must never be read as 0.
+        if (b == null) { if (a != null) c.only365++; continue; }
+        if (a == null) {
+          c.onlyUefa++;
+          if (b > 0) { c.silentNonZero++; c.silentGap = +(c.silentGap + b).toFixed(3); } else c.silentZero++;
+          continue;
+        }
+        c.n++;
+        if (Math.abs(a - b) > 1e-9) { c.differ++; c.gap = +(c.gap + Math.abs(a - b)).toFixed(3); }
+      }
+      // The unit question, on the only players where both sources speak.
+      const pair = s365Tackles((p.stats || {})["Tackles Won"]);
+      const won = q.stats.tacklesWon, made = q.stats.tackles;
+      if (pair && won != null && made != null) {
+        const t = U.tackleUnit;
+        t.n++;
+        if (pair[0] === won) t.s365NumIsWon++;
+        if (pair[1] === made) t.s365DenIsMade++;
+        if (pair[0] === made) t.s365NumIsMade++;
+        if (pair[1] === won) t.s365DenIsWon++;
+        t.sumS365Num += pair[0]; t.sumS365Den += pair[1];
+        t.sumUefaWon += won;     t.sumUefaMade += made;
+      }
+    }
+  }
+}
 async function espnCheck(pr, f) {
   const E = (T.espn ||= newEspn());
   if ((E.ver || 1) !== ESPN_VERSION) Object.assign(E, newEspn());
@@ -1897,6 +1995,8 @@ for (const [id, pr] of Object.entries(state.pending)) {
     catch (e) { console.log(`[grade] cross-check skipped for ${id}: ${e.message}`); }
     // Third source, its own try/catch for the same reason: a reader may never cost
     // a match its grade, and one source being down must not take the other with it.
+    try { await uefaCheck(pr, f); }
+    catch (e) { console.log(`[grade] uefa check skipped for ${id}: ${e.message}`); }
     try { await espnCheck(pr, f); }
     catch (e) { console.log(`[grade] espn check skipped for ${id}: ${e.message}`); }
   }
@@ -2118,6 +2218,8 @@ await writeFile(path.join(ROOT, "data", "graded.json"), JSON.stringify({
   // The third source: whether 365Scores' silence is really a zero. Recorded, never
   // applied — see espnCheck.
   espn: T.espn || null,
+  // see uefaCheck — recorded, never applied
+  uefa: T.uefa || null,
   // Raw chances against corrected ones, by Brier score: does the learning help?
   ab: T.ab || null,
 }));
@@ -2197,6 +2299,20 @@ console.log(`[grade] recorded ${builtTickets} builder ticket(s) across ${predict
       console.log(`[grade]   withheld ${h.key.padEnd(32)} n=${String(h.n).padStart(6)}`
         + `  gain ${h.gain >= 0 ? "+" : ""}${h.gain}  = ${h.sigma >= 0 ? "+" : ""}${h.sigma}σ`
         + `${h.n >= LIVE_MIN_N && Math.abs(h.sigma) < LIVE_MIN_SIGMA ? "  (inside its own noise)" : ""}`);
+    }
+    // UEFA, and the tackle unit it exists to settle.
+    const UF = T.uefa;
+    if (UF && UF.resolved) {
+      console.log(`[grade] UEFA: ${UF.resolved}/${UF.matches} match(es) resolved, ${UF.players} player(s) compared`);
+      const t = UF.tackleUnit || {};
+      if (t.n) {
+        console.log(`[grade]   TACKLE UNIT over ${t.n} player(s) — 365Scores "won/made" against UEFA's two fields:`);
+        console.log(`[grade]     365 numerator = UEFA tackles_won  ${t.s365NumIsWon}/${t.n}`
+          + `   (crossed, should be low: numerator = tackles ${t.s365NumIsMade}/${t.n})`);
+        console.log(`[grade]     365 denominator = UEFA tackles    ${t.s365DenIsMade}/${t.n}`
+          + `   (crossed, should be low: denominator = won ${t.s365DenIsWon}/${t.n})`);
+        console.log(`[grade]     totals — 365 ${t.sumS365Num}/${t.sumS365Den}   UEFA ${t.sumUefaWon}/${t.sumUefaMade}`);
+      }
     }
     // The early-payout model: the one chance on a result market that is HAWK's
     // own rather than the book's price read back.

@@ -2785,8 +2785,39 @@
       // ONE guessed leg (tackles, fouls, saves…) — one you've found on Bet365
       // before if possible. With a single guessed leg, the Bet365 price you type
       // tells HAWK exactly what Bet365 pays for it. A second only if nothing else fits.
+      /* WHAT THE FIRST PASS WILL TAKE — and the feed's silence is not
+         Bet365's silence.
+
+         This read `hasPrice(l)` alone, which sounds right and is far
+         narrower than it looks. 365Scores publishes a SIXTEEN-type window
+         onto Bet365 and quotes ONE corners line and ONE cards line per
+         match: checked 2026-12-02 on Leverkusen v Leipzig, 85 Bet365 lines,
+         Total Corners 10.5 and Total Cards 3.5, no team corners, no team
+         cards, no shots on target at all.
+
+         So across five of this log's own matches, of the 87 legs that met
+         the settings in use, 64 had no price — every corners leg (15),
+         every team corners leg (22), every shots-on-target leg (10), every
+         team cards leg (7). The first pass takes the best PRICED leg and
+         one always exists (result, goals and BTTS are quoted on every
+         match), so the later passes were never reached and the builder
+         chose from about six markets all night. On 1 December that put a
+         cards leg on three of four tickets, and all three lost together.
+
+         None of those corners legs is unavailable at Bet365. Their builder
+         prices team corners and shots on target perfectly normally; this
+         feed just does not publish them — which is exactly what the note at
+         UNPRICED_CUT already says, and why a non-prop leg is charged 5%
+         rather than the prop rate.
+
+         A PLAYER PROP IS GENUINELY DIFFERENT: no free feed carries Bet365's
+         price for one, ever, so those stay behind the one-guessed-leg gate
+         they have always had. And `offBook` has already removed any market
+         a league truly does not carry — bookDepth measures that over real
+         fixtures — so widening this cannot offer a leg nobody will take. */
       const guessedNow = chosen.filter((id) => !hasPrice(legs[id])).length;
-      const passes = [(l) => hasPrice(l), (l) => guessedNow < 1 && known.has(l.id), (l) => guessedNow < 1, () => true];
+      const passes = [(l) => hasPrice(l) || !isProp(l),
+                      (l) => guessedNow < 1 && known.has(l.id), (l) => guessedNow < 1, () => true];
       let bestPass = -1;
       for (const allowed of passes) {
         bestPass++;

@@ -216,6 +216,27 @@ def _get_retrying(url, params=None, timeout=TIMEOUT):
         if r.status_code >= 500:
             error = f"HTTP {r.status_code}"
             continue
+        # A HOST REFUSING US IS A DEAD HOST, and has to reach the breaker.
+        # 401, 403 and 451 are answers about the CLIENT, not the resource: a
+        # Cloudflare managed challenge, a geo-block and a revoked key all look
+        # like this, which makes them the most common way a feed dies. They
+        # returned None, and _get() treats None as a live host and resets
+        # _host_fails to 0 — so the one failure mode the breaker exists for was
+        # the one it could not see. Its comment says it is there "so a dead
+        # source costs seconds, not the 30-minute Action limit".
+        #
+        # What that cost, measured 2026-12-02: statshub.com answered 403 to
+        # every request from 29 Oct onward, and build_data.py went on asking —
+        # 2.14s and about ten requests per fixture, roughly 8 minutes and 2,500
+        # refused requests per build, for a month, with the breaker never
+        # firing. _cached() compounds it by never memoising a None, so each
+        # failure runs again in full for the next fixture.
+        #
+        # 404 stays None: that is a real answer about one resource — this match
+        # has no props, this club has no file — and must not take a host down.
+        if r.status_code in (401, 403, 451):
+            print(f"[http] {url} -> HTTP {r.status_code} (refusing us, counts against {urllib.parse.urlparse(url).netloc})")
+            return False
         if r.status_code != 200:
             print(f"[http] {url} -> HTTP {r.status_code}")
             return None
@@ -620,6 +641,8 @@ _S365_STARTING, _S365_SUB = 1, 2
 _S365_PLAYER_STATS = {"minutes": "Minutes", "shots": "Total Shots", "sot": "Shots On Target",
                       "goals": "Goals", "xg": "Expected Goals", "assists": "Assists",
                       "xa": "Expected Assists", "fouls": "Fouls Made", "fouled": "Was Fouled",
+                      # "Tackles Won" is published as "won/made"; HAWK stores MADE,
+                      # the quantity the lines settle on. See the read below.
                       "tackles": "Tackles Won", "offsides": "Offsides", "saves": "Goalkeeper Saves"}
 
 
@@ -714,7 +737,42 @@ def s365_players(game_id):
             if minutes <= 0:
                 continue   # named, came on for nothing, or no stats published
             pid = m.get("id")
-            row = {k: _s365_count(stats.get(title)) for k, title in _S365_PLAYER_STATS.items()}
+            # TACKLES ARE THE ONE STAT READ AS A TOTAL, and getting that wrong
+            # made the model's tackle rate 1.43x too low for a month.
+            #
+            # 365Scores publishes "Tackles Won" as "won/made" -- "2/3 (66.7%)".
+            # _s365_count defaults to the NUMERATOR, so this comprehension stored
+            # tackles WON. Everything that prices or settles the market takes the
+            # DENOMINATOR, because that is what a Player Tackles line is defined
+            # on: builder/hawk-settle.js:119 and :313, builder/engine.js:4312, and
+            # grade.mjs:408 (tacklesMade), whose comment says so outright. So the
+            # model learned a player's rate in one unit and was graded in another.
+            #
+            # IT WAS CONSISTENT UNTIL THE FEED CHANGED. Before 31 Oct the history
+            # came from StatsHub's totalTackle, measured over 405 player-matches as
+            # challenges MADE (SH/made = 1.00 in all three leagues tested).
+            # TACKLE_SCALE was fitted against that quantity on 2026-10-06 and is
+            # 1.57. On 31 Oct s365_players replaced the source, this line kept the
+            # default, and the stored quantity silently became ~1.43x smaller while
+            # the constant stayed put. Measured 2026-12-02 over 272 player-matches
+            # from the leagues actually bet (Man City, Arsenal, Liverpool, Real,
+            # Barcelona, Inter, Bayern): won 427, made 612, made/won = 1.433.
+            #
+            # SO THE FIX IS THE UNIT, NOT THE CONSTANT. Reading the denominator
+            # puts the history back to the quantity 1.57 was measured against; it
+            # does not re-tune anything. Three independent live readings agree the
+            # rate currently runs low, which is the direction this predicts:
+            # learn.json's Player Tackles shift is +0.1102, the only POSITIVE
+            # correction on the whole board; byKey says 54.95% and 57.67% landed
+            # over 55,083 legs (+2.71); and the propLine ladder is flat and
+            # positive at 1+/2+/3+ (+10.22/+8.19/+8.71), which grade.mjs's own
+            # diagnostic reads as a mean error rather than a dispersion one.
+            #
+            # Do NOT instead fit a new constant off statFit. Its tackle counter has
+            # no version reset, so it blends the StatsHub era with this one and its
+            # 1.847 is a number about two different quantities at once.
+            row = {k: _s365_count(stats.get(title), total=(k == "tackles"))
+                   for k, title in _S365_PLAYER_STATS.items()}
             row.update(context, home=side == hid, opp=opp.get("name") or "?",
                        minutes=minutes, sub_in=status == _S365_SUB,
                        yellow=yellow.get(pid, 0), red=red.get(pid, 0))

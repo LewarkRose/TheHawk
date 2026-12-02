@@ -357,8 +357,20 @@
     try { const b = JSON.parse(localStorage.getItem("hawk_bets") || "[]"); bets = Array.isArray(b) ? b : []; }
     catch { bets = []; }
     const settled = bets.filter((b) => b && b.status && b.status !== "PENDING");
+    /* A VOID IS NOT A LOSS. `settled` keeps everything that is not PENDING,
+       so a void bet reached this sum with back = 0 and had its whole stake
+       charged against the record — while the Vault, Today and Home all return
+       0 for one, because a bet that never ran cost nothing.
+
+       The Vault owns the rule and states it at the top of its file: WON pays
+       potentialReturn, CASHED_OUT pays what came back, VOID returns the stake.
+       This now says the same thing. Found 2026-12-02 by audit. It changes no
+       figure today — the log holds no void bet and no page creates one — but
+       one can arrive by sync or by hand, and two pages giving two totals for
+       the same record is this app's most common bug, not a hypothetical. */
     const back = (b) => b.status === "WON" ? (+b.potentialReturn || 0)
-      : b.status === "CASHED_OUT" ? (+b.cashOutAmount || 0) : 0;
+      : b.status === "CASHED_OUT" ? (+b.cashOutAmount || 0)
+      : b.status === "VOID" ? (+b.stake || 0) : 0;
     const pl = settled.reduce((a, b) => a + back(b) - (+b.stake || 0), 0);
 
     const rec = (k, big, sub, ask, tone) => `<div><div class="k">${esc(k)}</div>

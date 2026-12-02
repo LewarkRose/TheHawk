@@ -205,7 +205,17 @@
      exists. grade.mjs now clears the A/B alongside the record; this bump is
      what makes that branch run again for these six keys, since the version
      has already changed once and would otherwise match. */
-  const MODEL_VERSION = { "Player Tackles": 3, "Player Offsides": 2,
+  //   4 — Player Tackles, 2026-12-02. Not a change to this constant: a change
+  //       underneath it. engine/sources.py had been storing tackles WON since the
+  //       31 Oct move to 365Scores, while every path that prices, grades or
+  //       settles the market takes challenges MADE — 1.433x larger, measured over
+  //       272 player-matches in the leagues actually bet. sources.py now reads the
+  //       denominator, which restores the quantity 1.57 was fitted against on
+  //       6 Oct. The rate rises by that factor, so the v3 record is measuring a
+  //       different model and has to go. It was reading +2.71 over 55,083 legs and
+  //       had earned the only positive learned shift on the board (+0.1102), both
+  //       of which are exactly what a rate 1.43x too low produces.
+  const MODEL_VERSION = { "Player Tackles": 4, "Player Offsides": 2,
                           "Total Cards · Over": 4, "Total Cards · Under": 4,
                           "Team Cards · Over": 4, "Team Cards · Under": 4 };
   // ---------------------------------------------------------------------------
@@ -526,9 +536,14 @@
   async function tables(league, where = "all") {
     const d = await s365("standings", { competitions: COMPETITIONS[league], type: TABLE_TYPE[where] || 1 }, 60 * 1000);
     if (!d) throw new Error("365Scores didn't return the table — try again in a moment");
-    // recentForm is oldest-first: 1 won, 2 drew, 0 lost. Checked against six
-    // teams' own W/D/L records. It saves a request per team — form used to mean
-    // one call each, twenty of them for a league table.
+    // recentForm is NEWEST-first: 1 won, 2 drew, 0 lost. It saves a request per
+    // team — form used to mean one call each, twenty of them for a league table.
+    // This said "oldest-first", and "checked against six teams' own W/D/L
+    // records", and was wrong: re-measured 2026-12-02 against City's, Arsenal's
+    // and Liverpool's actual results, every one of them reversed. Whoever reads
+    // this field has to reverse it; assets/hawk-table.js is the only one, and it
+    // was not, so every league table drew its form backwards. The direction is
+    // the whole content of this comment, so getting it wrong here was enough.
     const FORM = { 1: "W", 2: "D", 0: "L" };
     return (d.standings || []).filter((t) => (t.rows || []).length).map((t) => ({
       name: t.displayName || null,
@@ -567,7 +582,22 @@
       // 4th Round's eight ties carry eight different ones — so keying on it
       // split a single round into eight rounds of one tie each.
       const key = String(g.stageNum);
-      if (!rounds.has(key)) rounds.set(key, { name: g.stageName || `Round ${g.stageNum}`, games: [] });
+      /* NO STAGE AT ALL IS NOT ROUND NaN. `g.stageName || `Round ${g.stageNum}``
+         printed "Round undefined" as the heading over the Maltese FA Trophy's
+         whole Rounds view -- all 19 ties -- because 365Scores sends that
+         competition stageNum: null and stageName: null. Measured across all
+         seven cups on 2026-12-02: the other six send a real stageName ("4th
+         Qualifying Round", "Round of 64", "Quarter Finals"); competition 6248
+         sends neither, and its 19 games are genuinely one undifferentiated
+         round, so grouping them together is right and naming the group is not.
+
+         Do NOT reach for roundName to fix this. It is the literal string
+         "Round" on every game in all seven competitions, the FA Cup's included
+         -- a label for a field, not the round. roundNum is null in all seven.
+         There is no second source for this; a null name is the honest answer
+         and the renderer drops the heading. */
+      if (!rounds.has(key))
+        rounds.set(key, { name: g.stageName || (g.stageNum != null ? `Round ${g.stageNum}` : null), games: [] });
       const hs = g.homeCompetitor.score, as = g.awayCompetitor.score;
       const done = g.statusGroup === 4;
       rounds.get(key).games.push({

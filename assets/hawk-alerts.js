@@ -261,8 +261,26 @@
       for (const l of b.legs || []) {
         const h = l && l.hawk;
         if (!h || !h.game) continue;
+        /* FAIL CLOSED. This read `Number.isFinite(ko) && ko < Date.now()`, so a
+           leg whose stored kickoff was missing or unparseable gave NaN, failed
+           the isFinite test, and was KEPT — the opposite of what the comment
+           above this function says ("Only before kick-off — after that there is
+           no lineup left to wait for").
+
+           It is not hypothetical. A bet logged from the in-play page stores
+           `kickoff: (S.m && S.m.kickoff) || null` (live/index.html), S.m is null
+           whenever squads() could not load the match, and every live bet logged
+           before 2026-12-01 has kickoff: null outright. Such a bet counted as a
+           pre-kick-off lineup watch for as long as it stayed PENDING: lineups()
+           was fetched for it every 60 seconds, and since a match in play reports
+           both started and confirmed, it fired "LINEUPS IN — Both XIs are in —
+           this one is already under way" for the match you are sitting on, in
+           the 70th minute, and again for a finished-but-unsettled bet.
+
+           A leg with no stored kick-off has nothing a lineup watch can be timed
+           against, so it is not a watch. Found 2026-12-02 by audit. */
         const ko = Date.parse(h.kickoff || "");
-        if (Number.isFinite(ko) && ko < Date.now()) continue;        // already under way
+        if (!Number.isFinite(ko) || ko < Date.now()) continue;
         out.set(String(h.game), { id: String(h.game), league: h.league, home: h.home, away: h.away });
       }
     }
@@ -283,7 +301,12 @@
      said confirmed, it has no idea how long they have been in, and says so.
 
      Kept in storage, not memory, so a reload does not turn a watched flip into
-     a first look. Pruned past kick-off + 4h, when the question is dead. */
+     a first look. Pruned 12h after the entry was WRITTEN -- not "kick-off + 4h",
+     which is what this said and is not something the map can measure: it holds
+     a timestamp per id and no kickoff. The two windows are not interchangeable,
+     because an XI opening the night before a lunchtime kick-off is 16 hours
+     from it: the old wording describes a prune that would have thrown the entry
+     away before the alert it exists to qualify. The code was right. */
   const XI_OPEN_KEY = "hawk.xiOpen";
   function xiOpenMap() { const v = loadPref(XI_OPEN_KEY, {}); return v && typeof v === "object" ? v : {}; }
   function markXiOpen(id) {
@@ -320,6 +343,32 @@
         // Seen open: the next pass that finds them confirmed KNOWS it watched
         // them land. Recorded before the early return, because a match whose
         // XIs are not out yet is exactly the case this has to remember.
+        /* A WATCH HAS TO BE ABLE TO EXPIRE. Nothing here looked at the
+           clock. A hand-set watch stores {id, league, home, away} and no
+           kickoff at all, and it is only ever removed on the pass that finds
+           the XIs in — so a match watched and then forgotten stayed on the
+           list for as long as the feed answered for it, and the next time
+           alerts were switched on it fired "LINEUPS IN — Both XIs are in —
+           this one is already under way" for a game that had finished days
+           earlier. The 🎟 watches derived from pending bets now fail closed on
+           a missing kickoff (see betWatches), which left the hand-set ones as
+           the only kind that could still do this.
+
+           st.kickoff is the fix, because it is a fact about the match rather
+           than about what was stored: this function already fetches it and
+           already hands it to toKick, whose own bound is -240 minutes -- past
+           four hours in, it returns "" because there is nothing useful left to
+           say. The same four hours here, and the watch is dropped silently
+           rather than spent on an alert nobody can act on.
+           Found 2026-12-02 by audit. */
+        const koAt = Date.parse((st && st.kickoff) || "");
+        if (Number.isFinite(koAt) && Date.now() - koAt > 4 * 3600e3) {
+          if (seen.has(String(w.id))) {
+            keep = keep.filter((x) => String(x.id) !== String(w.id));
+            changed = true;
+          }
+          continue;
+        }
         if (st && !st.confirmed && !st.started) markXiOpen(w.id);
         if (!st || !(st.confirmed || st.started)) continue;
         // Once the XIs are in — or the match has started without them — the
@@ -922,6 +971,16 @@
     b.lostEarly = label;
     delete b.needsCheck;
     try { localStorage.setItem("hawk_bets", JSON.stringify(bets)); } catch { return false; }
+    /* THE BADGE DOES NOT HEAR ITS OWN TAB. hawk-nav.js refreshes the My bets
+       count on the `storage` event, which by specification does NOT fire in the
+       tab that did the writing -- so the count was correct everywhere except
+       where the change happened. Five places write hawk_bets and one of them
+       (match/index.html) called HAWKNav.refresh; the other four, this one
+       included, left a settled bet showing as running until you navigated.
+       This one is the worst of the four: an early settle happens while you are
+       sitting on the page watching it, so the badge contradicted the alert card
+       that had just appeared beside it. Found 2026-12-02 by audit. */
+    if (window.HAWKNav && window.HAWKNav.refresh) window.HAWKNav.refresh();
     // Clear this match's notifications already sitting on your PC or phone.
     if ("serviceWorker" in navigator)
       navigator.serviceWorker.getRegistration("../")
@@ -1079,6 +1138,28 @@
             : { tone: "warn", icon: "⚠️", word: "CHECK YOUR BET", g,
                 body: `${esc(out.check)} <span>· settle it in the Vault</span>`, href: "../vault/" });
       }
+    }
+    /* KEEP ONLY THE BETS THAT ARE STILL RUNNING.
+
+       An entry goes in for every pending bet this loop watches — a map of leg
+       id to {state, since}, which is what makes "lost on two checks in a row,
+       and still lost LOST_HELD_MS later" possible. It came out again in
+       exactly one place: `delete states[t.id]` when HAWK itself kills the bet
+       early. A bet that WON, that lost at full time, or that you settled in
+       the Vault left its entry behind for good.
+
+       So the store only ever grew, and it shares a 5MB localStorage with
+       hawk_bets, which is already past two megabytes on this log. The failure
+       at the end of that road is not a stale entry — it is the Vault's own
+       `alert("This browser's storage is full, so that change was NOT saved.")`
+       on a settle. Found 2026-12-02 by audit.
+
+       Pruned against the Vault rather than by age, because "still pending" is
+       the exact condition the entry exists for, and a bet is pending for
+       however long the match lasts. */
+    {
+      const live = new Set(vaultBets().filter((b) => b && b.status === "PENDING").map((b) => String(b.id)));
+      for (const k of Object.keys(states)) if (!live.has(String(k))) delete states[k];
     }
     savePref("hawk.betStates", states);
   }
@@ -1515,11 +1596,32 @@
           paintBell();                   // see the note on the strip's switch
           if (G.on) { await askPermission(); check(); paintBell(); }
         } else if (b.dataset.al === "test") {
+          /* ACTUALLY SEND ONE. This only called notice(), and card() reaches
+             systemNotify solely when `document.hidden || !document.hasFocus()`
+             — which a click on an open popover never satisfies. So the one
+             button whose whole job is to prove a notification can leave the
+             page never handed anything to the service worker, and then said
+             "One like it will reach your phone" on the strength of the
+             permission string alone.
+
+             That is the wrong thing to trust. The comment on systemNotify says
+             a phone will only show a notification through the service worker,
+             and lists the ways that fails even when permission is granted — SW
+             not registered yet, Brave, Samsung Internet. Those are exactly the
+             cases this button existed to catch and was reporting as fine.
+
+             systemNotify already returns false on every failure path, so the
+             notice now reports what happened instead of asserting it.
+             Found 2026-12-02 by audit. */
           const ok = await askPermission();
           paintPop();
+          const sent = ok && await systemNotify("🔔 Test · HAWK alerts",
+            "If you can see this with HAWK in the background, alerts reach this device.",
+            { tag: "test-hawk", url: location.href });
           notice({ icon: "🔔", word: "Test", tone: "info",
-            text: ok ? "That is what a HAWK alert looks like. One like it will reach your phone with HAWK in the background."
-                     : "That is what a HAWK alert looks like. It will only show while a HAWK tab is open — notifications are not allowed." });
+            text: !ok ? "That is what a HAWK alert looks like. It will only show while a HAWK tab is open — notifications are not allowed."
+                 : sent ? "That is what a HAWK alert looks like, and one has just been sent to this device too — check your notification tray."
+                        : "That is what a HAWK alert looks like. But this browser refused to show a system notification, so alerts will only appear while a HAWK tab is open." });
         }
       };
     };

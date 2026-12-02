@@ -412,7 +412,11 @@
   function partRow(pt, i, runP, first, weak) {
     const d = dayName(pt.kickoff);
     const w = first > 0 ? Math.max(2, Math.min(100, 100 * (runP / first))) : 0;
-    return `<details class="ap ${weak ? "weak" : ""}" data-i="${i}">
+    // A data-i attribute was here, carrying the part index. No script reads
+    // it and no rule styles it — checked across every page and the whole
+    // stylesheet. Removed 2026-12-02 by audit; the index itself is still
+    // used further down, for the heading.
+    return `<details class="ap ${weak ? "weak" : ""}">
       <summary><div class="dbr">
         <span class="t">${esc(d ? `${d} ${hhmm(pt.kickoff)}` : hhmm(pt.kickoff) || "TBC")}</span>
         <span class="mu"><span class="nm">${pt.homeCrest
@@ -530,13 +534,22 @@
                                              ...(l.bookPrice > 1 ? {} : { est: true }) })),
         hawk: A.hawkPart(pt),
       })),
-      stake: a.stake, odds: price, potentialReturn: a.stake * price, status: "PENDING",
+      // ROUNDED, like the match page and the Vault. A return is stake x odds,
+      // so EUR3 at 2.65 is 7.949999999999999 and that is what got stored. The
+      // display hides it behind toFixed(2) and the Vault rounds the bankroll on
+      // every save, but the raw figure is what the sync moves money by and what
+      // the Board, Today and Home sum a season of profit from. Four places write
+      // this field; two of them rounded. Found 2026-12-02 by audit.
+      stake: a.stake, odds: price, potentialReturn: Math.round(a.stake * price * 100) / 100, status: "PENDING",
       source: "hawk", hawkP: a.p,
     });
     try {
       localStorage.setItem("hawk_bankroll", (bank - a.stake).toFixed(2));
       localStorage.setItem("hawk_bets", JSON.stringify(bets));
     } catch { return note("Couldn't save to the Vault's storage."); }
+    // The `storage` event never fires in the writing tab, so the nav count has
+    // to be told. See the note in hawk-alerts.js.
+    if (window.HAWKNav && window.HAWKNav.refresh) window.HAWKNav.refresh();
 
     note(`Logged: ${money(a.stake)} @ ${odds(price)} across ${plural(parts.length, "match")}`
        + `${a.boost ? ` (boosted from ${odds(a.price)})` : ""}. It settles itself as they finish.`, "good");

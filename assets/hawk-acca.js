@@ -36,7 +36,14 @@
   const legShape = (l) => ({
     id: l.id, label: l.label, market: l.market, kind: l.kind, p: l.p, pRaw: l.pRaw, fair: l.fair,
     bookPrice: l.bookPrice || null, player: l.player || null, side: l.side || null,
-    photo: l.photo || null, refPrice: l.refPrice || null, b365: l.b365 || null,
+    // refBooks: hawkPart() below asks for `l.refBooks`, but every leg it sees
+    // has already been through this function, which did not carry the field --
+    // so the stored value was null for every leg of every saved ticket. It is
+    // how many bookmakers quoted the reference price, and the builder gates on
+    // `refBooks >= 2` before it will blend a prop price toward the market
+    // (engine.js:3053). Found 2026-12-02 by audit.
+    photo: l.photo || null, refPrice: l.refPrice || null, refBooks: l.refBooks ?? null,
+    b365: l.b365 || null,
     ep: !!l.ep, pNoEp: l.pNoEp ?? null, hits: l.hits ?? null, games: l.games ?? null, basis: l.basis || null,
   });
 

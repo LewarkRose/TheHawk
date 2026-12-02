@@ -970,6 +970,56 @@ T.upsetNet ||= newUpsetNet();
 
    Cheap and idempotent: it compares a number already stored against one in
    the engine, and a key that matches is left completely alone. */
+/* EVERYTHING A VERSION RESET HAS TO CLEAR, in one place.
+
+   A reset used to clear four blocks -- byKey, keyBands, ab.byKey, slopeAB.byKey
+   -- and three more kept tallying the same legs under the same market name with
+   no version on them at all. Measured on the live board, 2026-12-02:
+
+     market              byKey.n  ver   sum of byLeagueKey
+     Team Cards · Over         0    4               20,440
+     Total Cards · Under       0    4               15,227
+     Total Cards · Over        0    4               14,849
+     Team Cards · Under        0    4                8,856
+
+   byLeagueKey only tallies when byKey does, so per market its sum across
+   leagues can never legitimately exceed byKey.n. 61,629 legs in it belong to
+   model versions that no longer exist, and for those four card markets every
+   single leg does -- they were bumped to v4 on 2026-12-01 and byKey is empty.
+   byLine carried the same 56,657 card legs, 22.9% of that whole block, which
+   matters more than it sounds: byLine exists precisely to separate a level
+   error from a variance error on the totals, and for cards it was measuring a
+   settler that had been replaced.
+
+   WHAT byLine AND propLine KEYS LOOK LIKE, and why this is not a prefix match.
+   byLine is `<market> · Over 2.5`, propLine is `<market> · 1+`, and the reset
+   key is the learnKey -- `Total Cards · Over`, `Player Shots`. A startsWith
+   would therefore be right most of the time and wrong in exactly the place that
+   hurts: `Player Shots on Target · 1+` begins with `Player Shots `, so
+   resetting Player Shots would silently delete the Shots on Target ladder. So
+   each trailing token is stripped and the remainder compared exactly.
+
+   byLEAGUE IS NOT IN HERE, and cannot be. It has no market dimension -- one
+   {n, p, won} per league, every market pooled -- so once a market's legs are in,
+   they are unrecoverable. It is read live (board/index.html:537) at a 200-leg
+   floor, and cards are 4.9%-24.1% of each league row. Dropping just the
+   provably-dead card legs would move a league by up to 0.94 points: Copa del
+   Rey -4.33 -> -5.27, FA Cup -10.40 -> -11.31. Fixing it means giving it a key
+   dimension and summing at publish time, or deriving it from byLeagueKey, which
+   already covers 78.4% of it. That is a change to what the Board reads and is
+   left as its own decision rather than smuggled in here. */
+const dropFromLadders = (T, key) => {
+  if (T.byLeagueKey) for (const lg of Object.values(T.byLeagueKey)) delete lg[key];
+  // `<key> 2.5` / `<key> 0.5` -- the line, appended after a space.
+  if (T.byLine) for (const k of Object.keys(T.byLine)) {
+    if (k.replace(/ \d+(?:\.\d+)?$/, "") === key) delete T.byLine[k];
+  }
+  // `<key> · 1+` -- the threshold, appended after the separator.
+  if (T.propLine) for (const k of Object.keys(T.propLine)) {
+    if (k.replace(/ · \d+\+$/, "") === key) delete T.propLine[k];
+  }
+};
+
 {
   const MV = HAWK.MODEL_VERSION || {};
   for (const [key, g] of Object.entries(T.byKey || {})) {
@@ -980,6 +1030,7 @@ T.upsetNet ||= newUpsetNet();
     if (T.keyBands) delete T.keyBands[key];
     if (T.ab && T.ab.byKey) delete T.ab.byKey[key];
     if (T.slopeAB && T.slopeAB.byKey) delete T.slopeAB.byKey[key];
+    dropFromLadders(T, key);
   }
 }
 // A one-off head start. state.done keeps the last four days of {probs, ft} for the
@@ -991,6 +1042,39 @@ T.upsetNet ||= newUpsetNet();
 // was de-margined against a sum of 2 as if it were a sum of 1 (see OVERLAP), so every
 // DC leg already in the record is wrong and would sit under the corrected ones for as
 // long again. Bump this whenever closingChance changes and the block starts over.
+/* THE GUARD WAS FIXED AND THE BAD ROWS STAYED. On 2026-12-01 fitStat gained
+   `typeof act !== "number"` because `null >= 0` is true, so every match whose
+   feed published no total had been recorded as having had ZERO of them. That
+   stops new rows being poisoned. Nothing swept the old ones, and statFit has no
+   version and no reset anywhere in this file — its sums only ever grow.
+
+   The live board still shows the exact signature that commit called impossible,
+   measured 2026-12-02:
+
+     all 40 of 40 leagues have corners n == cards n == sot n, exactly
+       (ALL 2209/2209/2209, Coupe de France 29/29/29, Malta 19/19/19)
+     Coupe de France sot: expected 10.77 a match, actual 0.93  — ratio 0.086
+     Coupe de France corners ratio 0.421, cards 0.488
+
+   No match had ever been excluded for a missing actual, across leagues that
+   publish no shots on target at all. So statFit.ALL — 2,209 matches — is biased
+   low on corners, cards and sot by however many null-actual matches it absorbed.
+
+   That matters because of what this block is FOR: its own comment says it is
+   "the block OVERDISP and TACKLE_SCALE would be tuned from". Anyone reading
+   act/exp off it today reads a number made partly of zeros that were really
+   absences. It is also why the tackle unit fix in engine/sources.py was made by
+   restoring the quantity TACKLE_SCALE was fitted against rather than by fitting
+   a new constant here: this block cannot currently answer that question.
+
+   Bump this whenever the guard changes, or a stat's feed or unit changes. */
+const FIT_VERSION = 2;
+if ((state.fitVer || 1) !== FIT_VERSION) {
+  const had = Object.values((T.statFit || {}).ALL || {}).reduce((a, s) => a + (s.n || 0), 0);
+  T.statFit = {};
+  state.fitVer = FIT_VERSION;
+  console.log(`[grade] statFit: v${FIT_VERSION} — stat fit starting over (discarded ${had} match-stat row(s) that counted a missing total as zero)`);
+}
 const CLV_VERSION = 2;
 if ((state.clvVer || 1) !== CLV_VERSION) {
   const had = Object.values(T.clv || {}).reduce((a, c) => a + (c.n || 0), 0);
@@ -1337,6 +1421,7 @@ for (const [id, pr] of Object.entries(state.pending)) {
            replace, so it is evidence about the same dead model. */
         if (T.ab && T.ab.byKey) delete T.ab.byKey[key];
         if (T.slopeAB && T.slopeAB.byKey) delete T.slopeAB.byKey[key];
+        dropFromLadders(T, key);
       }
       tally(T.byKey[key], leg.p, w);
       // The same split again, but per market: one figure per market says

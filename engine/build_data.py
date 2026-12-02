@@ -8,8 +8,10 @@ results with the site:
   data/meta.json              when the data was built, how each source did
                               (and when it last worked), and any problems
   data/fixtures.json          per upcoming fixture: football-data team names,
-                              365Scores competitor ids, referee card average,
-                              Polymarket page, UK bookmaker odds snapshot
+                              365Scores competitor ids, Polymarket page, UK
+                              bookmaker odds snapshot. No referee: that came
+                              from StatsHub and the engine names the official
+                              from 365Scores in the browser instead.
   data/profiles/<code>.json   team ratings for one league (model.build_profile)
   data/players/<cid>.json     per-player stats, last 20 matches, one club, keyed
                               on its 365Scores competitor id
@@ -306,7 +308,9 @@ def main(out_dir):
             rated_cache[competitor_id] = len(games or []) >= CUP_MIN_HISTORY
         return rated_cache[competitor_id]
 
-    fixtures, codes_needed, sh_teams, cids = {}, set(), set(), set()
+    # No sh_teams set: it was filled in two places and read in none. Player
+    # files are keyed on 365Scores competitor ids, so squad_ids comes from cids.
+    fixtures, codes_needed, cids = {}, set(), set()
     s365_ok = s365_failed = 0
     for league in sources.LEAGUES:
         games = sources.s365_fixtures(league)
@@ -318,7 +322,6 @@ def main(out_dir):
             fixtures.update(kept)
             for f in kept.values():
                 codes_needed |= {c[0] for c in (f["fd"]["home"], f["fd"]["away"]) if c}
-                sh_teams |= {i for i in (f.get("sh") or []) if i}
                 cids |= {i for i in (f.get("cid") or []) if i}
             problems.append(f"365Scores fixtures unavailable for {league}" + (f" — kept {len(kept)} from the last run" if kept else ""))
             continue
@@ -352,21 +355,46 @@ def main(out_dir):
             # top club against a minnow, it just will not price minnow v minnow.
             if cup and not codes and not any(rated_enough(c) for c in cid if c):
                 continue
-            ids = sources.sh_team_ids(home, away, league)
-            referee = sources.sh_referee(home, away)
+            # StatsHub USED TO FILL sh AND ref HERE. Both calls were removed 2026-12-02
+            # by audit: statshub.com has answered 403 "Just a moment..." to every
+            # request from the build since 29 Oct, so neither could return
+            # anything, and the live fixtures.json proves it — sh populated on 0
+            # of 228 fixtures, ref on 0 of 228.
+            #
+            # They were not free failures. _cached() stores a value only when it
+            # is not None, so a call that fails is never remembered and runs
+            # again in full for the NEXT fixture: sh_team_ids re-asked for the
+            # league table and then searched both club names, about ten requests
+            # a fixture, and sh_referee re-fetched the StatsHub homepage. Timed
+            # at 2.14s per fixture, which over 228 fixtures is roughly 8 minutes
+            # of every build and about 2,500 requests to a host refusing all of
+            # them. That is the whole cost; nothing downstream noticed.
+            #
+            # NOTHING IS LOST, because both fields already have a live successor
+            # and the build was simply the wrong place to look for them:
+            #   sh  -> cid, the 365Scores competitor id, which arrives WITH the
+            #          fixture instead of being matched by name. builder/engine.js
+            #          reads players/<cid>.json and deliberately refuses to fall
+            #          back on a numeric sh, because the two id spaces overlap and
+            #          serving another club's squad is worse than serving none.
+            #   ref -> the engine names the official from 365Scores in the browser
+            #          and takes the card average from football-data's own referee
+            #          history, which is what the match page's "football-data"
+            #          source chip is reporting.
+            # The sh key itself stays, holding None: engine/intl_squads.py writes
+            # the string form ("intl_5054") into it for national sides, and
+            # builder/engine.js reads meta.sh for exactly that.
             pm = sources.pm_match(league, home, away, kickoff)
             uk = []
             if fd_home and fd_away and fd_home[0] == fd_away[0]:
                 uk = sources.fd_upcoming_quotes(fd_home[0], fd_home[1], fd_away[1], kickoff.date())
-            ids = ids or (tuple(old["sh"]) if old.get("sh") else None)
             fixtures[str(g["id"])] = {
                 "league": league, "home": home, "away": away, "kickoff": kickoff.isoformat(),
-                "fd": {"home": fd_home, "away": fd_away}, "sh": list(ids) if ids else None,
+                "fd": {"home": fd_home, "away": fd_away}, "sh": None,
                 "cid": cid if all(cid) else (old.get("cid") or None),
-                "ref": referee or old.get("ref"), "pm_slug": (pm or {}).get("slug") or old.get("pm_slug"), "uk": uk or old.get("uk") or [],
+                "ref": None, "pm_slug": (pm or {}).get("slug") or old.get("pm_slug"), "uk": uk or old.get("uk") or [],
             }
             codes_needed |= {c[0] for c in (fd_home, fd_away) if c}
-            sh_teams |= {i for i in (ids or []) if i}
             cids |= {i for i in cid if i}
             if not all(cid):
                 problems.append(f"365Scores gave no competitor ids: {home} v {away}")
@@ -717,11 +745,17 @@ def main(out_dir):
     def share(ok, total):
         return total == 0 or ok / total >= SOURCE_OK_SHARE
     # "player stats" replaced "StatsHub" on 2026-10-31. The squads come from
-    # 365Scores now, and StatsHub's one remaining use — sh_referee(), which reads
-    # the HTML homepage, not the challenged /api — still works. Keeping the old
-    # key would have failed the Action's alert job every two hours over a source
-    # HAWK no longer depends on, and an alarm that always sounds is one nobody
-    # reads: it hid two healthy builds on 31 Oct alone.
+    # 365Scores now. Keeping the old key would have failed the Action's alert job
+    # every two hours over a source HAWK no longer depends on, and an alarm that
+    # always sounds is one nobody reads: it hid two healthy builds on 31 Oct.
+    #
+    # This used to add that StatsHub's last use, sh_referee(), "reads the HTML
+    # homepage, not the challenged /api — still works". It did not. The challenge
+    # covers www.statshub.com itself, so the homepage answers 403 exactly like
+    # the API, and fixtures.json carried a referee on 0 of 228 fixtures. The call
+    # is gone as of 2026-12-02; see the note in the fixture loop. Recorded
+    # because the sentence was the reason nobody looked: it named the one thing
+    # still pointed at a dead host and said it was fine.
     #
     # Scored on HAVING a history, not on gaining one: most clubs play twice a
     # week and the pipeline runs far more often than that, so `fresh` alone would

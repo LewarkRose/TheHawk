@@ -327,13 +327,22 @@
                 legs: [{ id, label: r.label, market: r.market || null, p, pRaw: p,
                          player: null, side: null, bookPrice: price, refPrice: null, refBooks: null }] },
       }],
-      stake, odds: price, potentialReturn: stake * price, status: "PENDING",
+      // ROUNDED, like the match page and the Vault. A return is stake x odds,
+      // so EUR3 at 2.65 is 7.949999999999999 and that is what got stored. The
+      // display hides it behind toFixed(2) and the Vault rounds the bankroll on
+      // every save, but the raw figure is what the sync moves money by and what
+      // the Board, Today and Home sum a season of profit from. Four places write
+      // this field; two of them rounded. Found 2026-12-02 by audit.
+      stake, odds: price, potentialReturn: Math.round(stake * price * 100) / 100, status: "PENDING",
       source: "hawk-live", hawkP: p,
     });
     try {
       localStorage.setItem("hawk_bankroll", (bank - stake).toFixed(2));
       localStorage.setItem("hawk_bets", JSON.stringify(bets));
     } catch { toast("Couldn't save to the Vault's storage."); return false; }
+    // The `storage` event never fires in the writing tab, so the nav count has
+    // to be told. See the note in hawk-alerts.js.
+    if (window.HAWKNav && window.HAWKNav.refresh) window.HAWKNav.refresh();
 
     toast(id
       ? `Logged: ${money(stake)} @ ${odds(price)} on ${r.label}. It tracks here and settles itself.`

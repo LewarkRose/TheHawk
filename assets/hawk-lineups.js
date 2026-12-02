@@ -160,7 +160,18 @@
   let flat = false;
   try { flat = JSON.parse(localStorage.getItem("hawk.p3d") || "{}").flat === true; } catch { /* default */ }
 
-  function html(m, live, gameId) {
+  /* `tap` -- DOES THE PAGE ACTUALLY OPEN A PLAYER?
+     The pitch markers and the bench chips carried role="button", tabindex="0"
+     and cursor:pointer unconditionally, so on every page that draws lineups
+     they announced themselves to a screen reader as buttons, took a tab stop
+     each, and lit up under the cursor. Only the match page listens for
+     data-lp: live/index.html has no handler and no player card at all, which
+     made twenty-six shirts and two benches there a tab-stop apiece and inert.
+
+     So the affordance is opt-in, and the page that has the card asks for it.
+     data-lp and data-name are still emitted either way -- they are the data,
+     and whatever listens for them next will want them. Found 2026-12-02. */
+  function html(m, live, gameId, tap) {
     if (!m.players || !(m.players.home || []).some((p) => p.status === "Starting")) return "";
     const by = live ? liveEventsBy(live, m) : null;
     const mine = live ? myBetPlayers(gameId || m.id) : null;
@@ -215,8 +226,9 @@
         const tag = (subP ? `↑${r.off} ` : "") + liveIcons(rw)
           + (!subP && r && r.off ? ` ↓${r.off}` : "") + (inBet(who.name) ? " 🎟" : "");
         return `<div class="pm ${side}${subP ? " subon" : ""}${!subP && r && r.off ? " gone" : ""}`
-          + `${rw && (rw.goals || rw.assists) ? " star" : ""}${inBet(who.name) ? " mine" : ""}" ${at}
-            role="button" tabindex="0" data-lp="${side}" data-name="${esc(who.name)}"
+          + `${rw && (rw.goals || rw.assists) ? " star" : ""}${inBet(who.name) ? " mine" : ""}${
+            tap ? " tap" : ""}" ${at}
+            ${tap ? `role="button" tabindex="0"` : ""} data-lp="${side}" data-name="${esc(who.name)}"
             title="${esc(who.name)}${subP ? ` — on for ${esc(p.name)} (${esc(r.off)})` : ""}${inBet(who.name) ? " — in your bet" : ""}">
           ${shirtHTML(who)}<div class="nm">${esc(who.short || who.name.split(" ").slice(-1)[0])}</div>
           ${tag.trim() ? `<div class="tg">${tag.trim()}</div>` : ""}</div>`;
@@ -227,7 +239,8 @@
       // hasn't played in the team's last 5: new signing, back from injury — or
       // a lineup mistake, which is worth knowing before you build on him
       const fresh = p.teamMins === 0 && p.has_data;
-      return `<div class="pm ${side}" ${at} role="button" tabindex="0" data-lp="${side}" data-name="${esc(p.name)}"
+      return `<div class="pm ${side}${tap ? " tap" : ""}" ${at} ${
+          tap ? `role="button" tabindex="0"` : ""} data-lp="${side}" data-name="${esc(p.name)}"
           title="${esc(p.name)}${p.doubtful ? " — doubtful" : ""}${!p.has_data ? " — no recent data (new or young player)" : ""}${
           fresh ? ` — hasn't played in ${esc(side === "home" ? m.home : m.away)}'s last 5 games` : ""}">
         ${shirtHTML(p)}<div class="nm">${p.doubtful ? "❓" : ""}${fresh ? "🆕" : ""}${
@@ -238,7 +251,8 @@
     const bench = (side) => (m.players[side] || []).filter((p) => p.status === "Substitute")
       .map((p) => {
         const r = live ? liveRec(by, side, p.name) : null, on = r && r.on;
-        return `<span class="lu-chip${on ? " on" : ""}" role="button" tabindex="0" data-lp="${side}" data-name="${esc(p.name)}"
+        return `<span class="lu-chip${on ? " on" : ""}${tap ? " tap" : ""}" ${
+          tap ? `role="button" tabindex="0"` : ""} data-lp="${side}" data-name="${esc(p.name)}"
           ${on ? ` title="On for ${esc(r.for || "?")} (${esc(r.on)})"` : ""}>${
           p.num ? `<b>${esc(p.num)}</b> ` : ""}${esc(p.short || p.name)}${on ? ` ↑${esc(r.on)}` : ""}</span>`;
       }).join("") || `<span class="lu-none">—</span>`;
@@ -349,7 +363,7 @@
   window.HAWKLineups = {
     render(el, m, opts = {}) {
       if (!el) return false;
-      const out = html(m, opts.live || null, opts.gameId);
+      const out = html(m, opts.live || null, opts.gameId, !!opts.tap);
       el.innerHTML = out;
       return !!out;
     },

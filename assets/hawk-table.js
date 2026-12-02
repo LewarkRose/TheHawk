@@ -36,9 +36,29 @@
               groups: loadPref("hawk.tableGroups", {}),
               views: loadPref("hawk.tableView", {}) };
 
-  /* Last five as blocks, oldest on the left. The standings list form oldest
-     first; HAWK's own form() builds it newest first, so anything using that
-     one has to say so rather than showing it backwards. */
+  /* Last five as blocks, OLDEST ON THE LEFT, which is the convention the whole
+     app is labelled with -- hawk.css:1231 and the literal
+     <span>oldest</span><span>newest</span> header at match/index.html:827.
+
+     365Scores' recentForm is NEWEST first, so this is called with newestFirst.
+     It used to say the opposite ("The standings list form oldest first") and
+     pass nothing, so every league table drew its form column mirrored.
+
+     Measured 2026-12-02 against the clubs' own results, which is the check the
+     old comment claimed to have done:
+
+       Manchester City  recentForm [2,2,0,0,0] -> D D L L L
+         actual PL last five, oldest -> newest: L L L D D
+           L 24 Oct Aston Villa 2-1, L 31 Oct Brighton 0-1,
+           L 7 Nov Nottingham Forest 3-1, D 21 Nov Fulham 1-1,
+           D 29 Nov Arsenal 2-2
+       Arsenal          [2,2,1,1,1] -> D D W W W   (actual W W W D D)
+       Liverpool        [2,1,1,0,1] -> D W W L W   (actual W L W W D)
+
+     So the table was reading City as "drew the two oldest, then lost the last
+     three" -- a team falling apart -- when they had lost three and then drawn
+     two. Exactly inverted, on the one thing a form column is for. The field has
+     a single consumer (the call below), so nothing in the model was affected. */
   const formHTML = (s, newestFirst = false) => {
     if (!s) return "";
     const five = newestFirst ? s.split("").slice(0, 5).reverse() : s.split("").slice(-5);
@@ -97,11 +117,25 @@
       const live = legs.find((g) => g.live) || null;
       const next = legs.find((g) => !g.score && !g.live) || null;
       const shown = live || [...legs].reverse().find((g) => g.score) || null;
-      let score = null;
-      if (shown && shown.score)
-        score = nameKey(shown.home) === a.key ? shown.score.slice() : [shown.score[1], shown.score[0]];
+      const orient = (g) => (nameKey(g.home) === a.key ? g.score.slice() : [g.score[1], g.score[0]]);
+      /* A FINISHED LEG'S SCORE MUST NOT BE PRINTED UNDER AN UNPLAYED LEG'S
+         DATE. `score` was the last leg with one and `when` was the next leg's
+         kick-off, so a two-legged tie between legs rendered as
+         "Club A 2–1 Club B · Sat 13 Dec" -- a result stamped with the date of
+         a match that has not happened. 365Scores only sends aggregateText once
+         a tie is settled, so the `legs > 1 && agg` branch that exists for this
+         cannot cover the half-played case, which is the one that is on screen
+         for a fortnight.
+         Between legs the row is therefore a FIXTURE, with the first leg named
+         as such beside its date rather than impersonating it.
+         Found 2026-12-02 by audit. */
+      let score = null, firstLeg = null;
+      if (next && !live) {
+        const done = legs.filter((g) => g.score && !g.live);
+        if (done.length) { const s = orient(done[done.length - 1]); firstLeg = `${s[0]}–${s[1]}`; }
+      } else if (shown && shown.score) score = orient(shown);
       const at = live || next || legs[legs.length - 1];
-      return { a, b, won, score, legs: legs.length,
+      return { a, b, won, score, firstLeg, legs: legs.length,
                agg: legs.map((g) => g.agg).filter(Boolean).pop() || null,
                live: !!live, clock: live ? live.clock || "live" : null,
                when: next ? next.kickoff : shown ? shown.kickoff : null,
@@ -147,7 +181,10 @@
     const BARE = /^(round|stage|week)\s*\d+$/i;
     for (const c of cols) {
       const r = LADDER.find(([n]) => n === c.slots);
-      if (r && BARE.test(c.name)) c.name = r[1];
+      // `!c.name` too: cupRounds returns null where the feed sends no stage at
+      // all, and a column in a bracket has to be headed something. Its size is
+      // the one true thing known about it, so the ladder names it.
+      if (r && (!c.name || BARE.test(c.name))) c.name = r[1];
     }
     linkPairs(cols);
     const tail = cols[cols.length - 1], rung = LADDER.find(([n]) => n === tail.slots);
@@ -227,7 +264,7 @@
     };
     const foot = t.live ? `<span class="bw lv">● ${esc(t.clock)}</span>`
       : t.legs > 1 && t.agg ? `<span class="bw">agg ${esc(aggText(t.agg))}</span>`
-      : `<span class="bw">${esc(dayShort(t.when))}</span>`;
+      : `<span class="bw">${t.firstLeg ? `1st leg ${esc(t.firstLeg)} · ` : ""}${esc(dayShort(t.when))}</span>`;
     const cls = `btie${hlKeys.includes(t.a.key) || hlKeys.includes(t.b.key) ? " hl" : ""}`;
     const body = `${side("a")}${side("b")}${foot}`;
     const href = tieHref(t);
@@ -270,14 +307,15 @@
       const cls = (p) => (t.won ? (t.won === p ? " go" : " out") : "");
       const body = `<span class="hm${cls("a")}">${esc(t.a.name)}</span><span class="sc">${sc}</span>
         <span class="aw${cls("b")}">${esc(t.b.name)}</span>
-        <span class="wh">${t.live ? `● ${esc(t.clock)}` : esc(dayShort(t.when))}</span>`;
+        <span class="wh">${t.live ? `● ${esc(t.clock)}`
+          : `${t.firstLeg ? `1st leg ${esc(t.firstLeg)} · ` : ""}${esc(dayShort(t.when))}`}</span>`;
       const hi = hlKeys.includes(t.a.key) || hlKeys.includes(t.b.key) ? " hl" : "";
       const href = tieHref(t);
       return href ? `<a class="btr${hi}" href="${href}">${body}</a>` : `<span class="btr${hi}">${body}</span>`;
     };
     return `<div class="brds">${heading ? `<p class="bhdr">${esc(heading)}</p>` : ""}${
       rs.slice().reverse().map((r, i) => `<details class="brd"${i === 0 ? " open" : ""}>
-        <summary><span class="rn">${esc(r.name)}</span><span class="rc">${r.ties.length} tie${
+        <summary><span class="rn">${r.name ? esc(r.name) : "Ties"}</span><span class="rc">${r.ties.length} tie${
           r.ties.length === 1 ? "" : "s"}</span></summary>
         <div class="rl">${r.ties.map(row).join("")}</div></details>`).join("")}</div>`;
   }
@@ -339,7 +377,7 @@
           <span class="ln">${esc(r.name)}</span>
           ${r.live ? `<em class="tl ${r.live.res}">${r.live.clock === "FT" ? "" : "● "}${
             esc(r.live.text)}<small>${esc(r.live.clock)}</small></em>` : ""}
-          <span class="lform">${formHTML(r.form)}</span>
+          <span class="lform">${formHTML(r.form, true)}</span>
           <span class="lpts">${r.pts}</span>
         </summary>
         <div class="lopen">

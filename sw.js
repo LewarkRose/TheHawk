@@ -12,14 +12,20 @@
 // v7: hawk-table.js was never in the shell though six pages load it, so an
 // installed copy offline had no table and no cup bracket; and the version is
 // bumped so activate() drops v6 and with it whatever stale copies it held.
-const CACHE = "hawk-v7";
+// v8: the same omission again, one file along — hawk-sync.js. The Vault is the
+// only page that loads it and it is the page that needs it most: offline,
+// window.HAWKSync was undefined, so the sync panel, the QR code, the bankroll
+// log and forgetBet all went with it, on the one page that holds your money.
+// Found 2026-12-02 by comparing every page's <script src> against this list,
+// which is the check that should have followed v7 and did not.
+const CACHE = "hawk-v8";
 const SHELL = ["./", "./index.html", "./builder/engine.js", "./builder/hawk-settle.js",
                "./hawk-logo.svg", "./icon.svg", "./favicon.svg", "./qr.js", "./manifest.webmanifest",
                // the rebuilt pages and the sheet and scripts they all share
                "./home/", "./today/", "./scores/", "./match/", "./live/", "./acca/", "./board/", "./vault/",
                "./assets/hawk.css", "./assets/hawk-nav.js", "./assets/hawk-bg.js", "./assets/hawk-fold.js",
                "./assets/hawk-alerts.js", "./assets/hawk-acca.js", "./assets/hawk-lineups.js",
-               "./assets/hawk-table.js"];
+               "./assets/hawk-table.js", "./assets/hawk-sync.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => { /* first visit offline: fine */ }));

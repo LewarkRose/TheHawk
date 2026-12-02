@@ -415,6 +415,11 @@
     try {
       localStorage.setItem("hawk_bets", JSON.stringify(S.bets));
       localStorage.setItem("hawk_bankroll", S.bank.toFixed(2));
+      // The `storage` event never fires in the writing tab, so the nav count
+      // has to be told. See the note in hawk-alerts.js. The Vault is where
+      // bets are settled by hand, which makes it the page where the count is
+      // most often wrong and the one place you can see both at once.
+      if (window.HAWKNav && window.HAWKNav.refresh) window.HAWKNav.refresh();
       return true;
     } catch {
       alert("This browser's storage is full, so that change was NOT saved.");

@@ -171,8 +171,16 @@
   // What a ticket contributes to the balance beyond its stake. Same rules as
   // the Vault's own settle(), or the two pages would value a ticket
   // differently and the sync would move money that was never won.
-  const payout = (status, ret, cash) =>
-    (status === "WON" ? (+ret || 0) : status === "CASHED_OUT" ? (+cash || 0) : status === "VOID" ? 0 : 0);
+  /* What a settled bet pays back, for moving the bankroll across a sync. The
+     VOID arm returned 0, which is the LOST answer: the stake came off when the
+     ticket was logged, so paying nothing back charges it in full. A bet that
+     never ran cost nothing and its stake returns — the rule the Vault states
+     at the top of its own file, and the one Today, Home and now the Board use.
+     Found 2026-12-02 by audit; the arm was already written out separately,
+     which is what made it look considered. */
+  const payout = (status, ret, cash, stake) =>
+    (status === "WON" ? (+ret || 0) : status === "CASHED_OUT" ? (+cash || 0)
+      : status === "VOID" ? (+stake || 0) : 0);
 
   async function applySyncData(ctx, data) {
     if (!data || !Array.isArray(data.bets)) return false;
@@ -228,12 +236,12 @@
     if (fresh && typeof data.bankroll === "number") {
       now = data.bankroll;                        // nothing here to reconcile against
     } else {
-      for (const b of add) now += -(+b.stake || 0) + payout(b.status, b.potentialReturn, b.cashOutAmount);
+      for (const b of add) now += -(+b.stake || 0) + payout(b.status, b.potentialReturn, b.cashOutAmount, b.stake);
       for (const b of upd) {
         const old = wasBefore.get(b.id) || {};
         now += -((+b.stake || 0) - (+old.stake || 0))
-             + payout(b.status, b.potentialReturn, b.cashOutAmount)
-             - payout(old.status, old.potentialReturn, old.cashOutAmount);
+             + payout(b.status, b.potentialReturn, b.cashOutAmount, b.stake)
+             - payout(old.status, old.potentialReturn, old.cashOutAmount, old.stake);
       }
     }
     /* Money you moved by hand over there (a top-up, a correction) is in no

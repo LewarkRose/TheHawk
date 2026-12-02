@@ -1202,7 +1202,9 @@
 
   function lineups(m) {
     if (!window.HAWKLineups) return;
-    if (!window.HAWKLineups.render($("#lineups"), m, { gameId: S.id })) return;
+    // tap: this page listens for data-lp (see the click and keydown handlers)
+    // and opens the player's card, so here the shirts really are controls.
+    if (!window.HAWKLineups.render($("#lineups"), m, { gameId: S.id, tap: true })) return;
     const lu = m.lineups || { home: {}, away: {} };
     const confirmed = lu.home.status === "Confirmed" && lu.away.status === "Confirmed";
     $("#luN").textContent = confirmed ? "confirmed"

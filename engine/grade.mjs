@@ -17,7 +17,6 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
-import * as FotMob from "./fotmob.mjs";
 import * as ESPN from "./espn.mjs";
 import * as UEFA from "./uefa.mjs";
 import * as Archive from "./archive.mjs";
@@ -696,177 +695,41 @@ function abTally(shifts, leg, w) {
   c.adjSaid = +(c.adjSaid + q).toFixed(4);
 }
 
-// ---------- THE SECOND SOURCE ----------
-// Every player leg HAWK settles rests on one feed. FotMob is read alongside it and
-// RECORDED — never applied. See engine/fotmob.mjs for why it cannot reach the app,
-// and for the day's measurement that says the two agree.
-//
-// Recorded rather than used on purpose. Folding FotMob into settlement would start
-// grading the tackles legs 365Scores is silent on, and those are not a random
-// sample — they are the players who made a tackle without winning one, so the
-// low-count end. Adding them shifts Player Tackles' byKey record, which the builder
-// applies as a correction. Measure what it would do first, then decide.
-// 2 — 2026-10-23. `said` was added a run after the counters it had to be divided
-// BY, so it accumulated over a handful of legs while `settleable` carried every leg
-// since the block began. The ratio read 0.7% per leg, which is impossible —
-// MIN_LEG_P is 0.04, so nothing HAWK prices can sit under 4% — and `saidWon` came
-// out null, which is NaN from `undefined + number`. Both are the same mistake: a
-// numerator and a denominator that do not count the same thing. The block restarts
-// so every field begins together, and each sum now carries its own count.
-//   3 — 2026-10-24. Added `graded`: the tackles legs that DID settle, over the same
-//       matches as the discarded ones. v2 could only set 616 discarded legs against
-//       Player Tackles' all-time byKey, which spans every match ever graded — the
-//       same mismatched-denominator trap, a third time. Reset so both halves start
-//       together and the pair is finally comparable.
-//   4 — 2026-10-24, same day, because v3 answered the question and the answer was
-//       not believable. Over 54 matches it read: discarded legs said 56.7% and
-//       landed 14.3%, against graded legs saying 62.2% and landing 54.6%. A
-//       42-point miss on one half and 8 on the other cannot both describe the same
-//       market. It was not a units mismatch — where both feeds name a player's
-//       tackles they agree on 570 of 579 — it was WHO was being counted. A leg
-//       became `settleable` the moment the second source had any tackles number,
-//       zero included, and zero was then scored as a LOSS. But 678 of 860
-//       second-source-only readings were zero, and the two feeds disagreed about
-//       minutes for 733 of 1,439 players, so most of those zeros are players who
-//       never came on. At Bet365 an absent player VOIDS the leg; it does not lose
-//       it. So v3 was measuring absences and calling them bad prices. v4 requires
-//       real minutes from the second source before a leg counts, and records the
-//       exclusions in `noMinutes` so the explanation can be checked rather than
-//       assumed: if that counter lands near the settleable one, this was the cause.
-/* 5 (2026-12-01): the rescue's two halves were counted over different sets of
-   matches -- `graded` in the main leg loop, which sees every graded match, and
-   `saidN` inside crossCheck, which returns before counting anything when
-   FotMob cannot find the fixture. Everything counted under 4 mixed them. */
-const SOURCE_VERSION = 5;
-const SRC_FIELDS = ["shots", "sot", "tackles", "fouled", "fouls", "offsides", "saves", "minutes"];
-const newSources = () => ({
-  ver: SOURCE_VERSION, matches: 0, resolved: 0, ambiguous: 0, players: 0, unmatched: 0,
-  // per field: compared both ways, how often they differ, total absolute gap, and
-  // how often one side has a number the other simply does not publish.
-  fields: Object.fromEntries(SRC_FIELDS.map((k) => [k, { n: 0, differ: 0, gap: 0, only365: 0, onlyFM: 0, silentNonZero: 0 }])),
-  // Tackles legs HAWK could not grade, and what FotMob would have done with them.
-  //
-  // `said` is the number that decides whether this matters. The first live run found
-  // 228 settleable legs of which only 30 would have won — a 13% strike against the
-  // 57.7% Player Tackles shows on the board. If HAWK's chance on those legs was also
-  // low, they are cheap legs it priced correctly and nothing is wrong. If it was
-  // high, then the biggest market on the board is being flattered by quietly
-  // dropping its losers, and that is a calibration problem hiding inside a coverage
-  // one. Counting them without their chances could not tell the two apart.
-  // saidN is the count `said` is averaged over, and it is NOT settleable: a leg
-  // only joins `said` if it carried a usable chance. Divide by the wrong one and
-  // the answer is off by whatever fraction of legs that is.
-  // `graded` is the missing half. Without it the discarded legs can only be set
-  // against Player Tackles' all-time byKey, which spans every match ever graded
-  // while these come from the handful since the block reset — mismatched
-  // denominators for the third time in two days. Counted over the SAME matches,
-  // the two are finally comparable and the board's real gap can be stated.
-  // `noMinutes` is the v4 addition and the one to read first: legs the second
-  // source could put a number against but whose player it shows no minutes for.
-  // Those are voids at the book, not losses, and counting them as losses is what
-  // made v3 read 14% against a 57% price.
-  rescue: { ungraded: 0, settleable: 0, noMinutes: 0, wouldWin: 0, said: 0, saidN: 0, wonOfSaidN: 0,
-            graded: 0, gradedWon: 0, gradedSaid: 0 },
-});
-// 365Scores' own names for the same numbers, and how to read each one. A tackle is
-// written "2/3 (66.7%)" — won out of MADE — and the lines settle on made, so the
-// denominator is the only number worth comparing. Reading the numerator makes FotMob
-// look uniformly higher; that is a bug in the reader, not a disagreement.
-const S365_FIELD = {
-  shots: "Total Shots", sot: "Shots On Target", tackles: "Tackles Won", fouled: "Was Fouled",
-  fouls: "Fouls Made", offsides: "Offsides", saves: "Goalkeeper Saves", minutes: "Minutes",
+/* Last-name matching, kept from engine/fotmob.mjs when that source was removed
+   on 2026-12-02. Nothing here ever touched FotMob — they are pure string
+   helpers — and BOTH surviving cross-checks index 365Scores players with them,
+   so deleting the module wholesale would have taken out uefaCheck and espnCheck
+   with it. The same trap as _NOT_MENS_FOOTBALL inside the StatsHub block.
+
+   byLastName DROPS a surname two players share rather than guessing between
+   them: an ambiguous match is worse than no match, which is the rule the whole
+   of that module was written around and the one thing worth carrying forward. */
+const lastName = (s) => {
+  const t = String(s ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z ]/g, " ").trim().split(/\s+/).filter(Boolean);
+  return t.length ? t[t.length - 1] : "";
 };
-const readS365 = (key, raw) => {
-  if (raw == null || raw === "") return null;
-  if (key === "tackles") return tacklesMade(raw);
-  const m = /^\s*(\d+(?:\.\d+)?)/.exec(String(raw));
-  return m ? +m[1] : null;
+const byLastName = (rows) => {
+  const seen = new Map();
+  for (const r of rows || []) {
+    const k = lastName(r.name);
+    if (!k) continue;
+    seen.set(k, seen.has(k) ? null : r);
+  }
+  for (const [k, v] of seen) if (!v) seen.delete(k);
+  return seen;
 };
-async function crossCheck(pr, f, unknownTackles, gradedTackles) {
-  const S = (T.sources ||= newSources());
-  if ((S.ver || 1) !== SOURCE_VERSION) Object.assign(S, newSources());
-  S.matches++;
-  let hit = null, fm = null;
-  try {
-    hit = await FotMob.findMatch(pr.kickoff, pr.home, pr.away);
-    if (hit) fm = await FotMob.playerStats(hit.id);
-  } catch { /* a FotMob outage must never stop a match grading */ }
-  if (!fm) { if (!hit) S.ambiguous++; return; }
-  S.resolved++;
-  // Now, and only now: this match has a FotMob reading, so its graded tackles
-  // legs belong to the same population as its discarded ones.
-  for (const g of gradedTackles || []) {
-    S.rescue.graded = (S.rescue.graded || 0) + 1;
-    if (g.won) S.rescue.gradedWon = (S.rescue.gradedWon || 0) + 1;
-    S.rescue.gradedSaid = +((S.rescue.gradedSaid || 0) + g.p).toFixed(3);
-  }
-  for (const side of ["home", "away"]) {
-    const index = FotMob.byLastName(fm[side]);
-    for (const p of (f.players || {})[side] || []) {
-      if (!(p.minutes > 0)) continue;
-      const q = index.get(FotMob.lastName(p.name));
-      if (!q) { S.unmatched++; continue; }
-      S.players++;
-      for (const key of SRC_FIELDS) {
-        const a = readS365(key, (p.stats || {})[S365_FIELD[key]]);
-        const b = q.stats[key];
-        const c = S.fields[key];
-        if (a == null && b == null) continue;
-        if (a == null) { c.onlyFM++; if (b > 0) c.silentNonZero++; continue; }
-        if (b == null) { c.only365++; continue; }
-        c.n++;
-        if (Math.abs(a - b) > 1e-9) { c.differ++; c.gap = +(c.gap + Math.abs(a - b)).toFixed(3); }
-      }
-    }
-    // What the second source would have rescued. A leg HAWK left ungraded because
-    // 365Scores never named the player's tackles is one FotMob usually can settle.
-    for (const leg of unknownTackles) {
-      if (leg.side !== side) continue;
-      S.rescue.ungraded++;
-      const q = index.get(FotMob.lastName(leg.player));
-      if (!q || q.stats.tackles == null) continue;
-      // Minutes first, and counted separately. A player who never came on reads as
-      // zero tackles here, and "0 >= need" is false, so without this the leg scored
-      // as a loss when the book would have voided it. See SOURCE_VERSION 4 above.
-      if (!(q.stats.minutes > 0)) { S.rescue.noMinutes++; continue; }
-      S.rescue.settleable++;
-      const won = q.stats.tackles >= leg.need;
-      if (won) S.rescue.wouldWin++;
-      // `|| 0` on every read so a field added later can never turn the running
-      // total into NaN, which is how saidWon came out null the first time.
-      if (leg.p > 0 && leg.p < 1) {
-        S.rescue.said = +((S.rescue.said || 0) + leg.p).toFixed(3);
-        S.rescue.saidN = (S.rescue.saidN || 0) + 1;
-        if (won) S.rescue.wonOfSaidN = (S.rescue.wonOfSaidN || 0) + 1;
-      }
-    }
-  }
-}
-// ---------- THE THIRD SOURCE: IS 365SCORES' SILENCE ACTUALLY A ZERO? ----------
-// A different question from the FotMob block above, and a sharper one.
-//
-// FotMob is carried because of tackles, where 365Scores' silence is handled: the
-// leg settles "unknown" and goes ungraded rather than wrongly lost. For every
-// OTHER player stat there is no escape. `countOf(null)` is 0 in hawk-settle.js, so
-// a player 365Scores publishes no shots row for is settled as having taken none —
-// and the leg LOSES. That is not a coverage gap, it is an assumption, it runs in
-// the same code the Vault settles real bets with, and it has never been checked.
-//
-// ESPN is the source that can check it because its payload is DENSE: it states a
-// zero for every player in every field where 365Scores simply says nothing (40 of
-// 40 players on shots, SoT, goals, assists and fouls in the match measured on
-// 18 Nov 2026). So the counter that matters is not `differ` — FotMob already
-// showed these feeds agree where both speak — it is `silentNonZero`: 365Scores
-// silent, ESPN not zero. Every one of those is a leg HAWK scored as a loss that
-// may have won.
-//
-// Separate from T.sources on purpose. Folding a third source into those counters
+
+// Separate from the removed FotMob counters on purpose. Folding a third source
+// into one set of counters
 // would put two different sets of matches, two coverages and two field lists on
-// one denominator, which is the single mistake the FotMob block above has had to
-// be reset for four times. They share nothing but the player-name index.
+// one denominator, which is the single mistake the block this replaced had to be
+// reset for four times. They share nothing but the player-name index.
 //
 // NOT compared, both deliberately:
-//  * tackles — ESPN publishes none per player. FotMob stays wired for it.
+//  * tackles — ESPN publishes none per player. uefaCheck above covers them, and
+//    better than the removed FotMob block ever did: UEFA serves `tackles` and
+//    `tackles_won` as two fields, where FotMob had one ambiguous count.
 //  * cards — 365Scores' stats block under-counts them (hawk-settle reads cards from
 //    game.events instead), so comparing it would invent a disagreement that is an
 //    artefact of the reader, exactly like comparing the numerator of "2/3 (66.7%)".
@@ -965,10 +828,10 @@ async function uefaCheck(pr, f) {
   for (const side of ["home", "away"]) {
     const all = up[side] || [], played = all.filter((r) => r.played);
     U.unused += all.length - played.length;
-    const index = FotMob.byLastName(played);
+    const index = byLastName(played);
     for (const p of (f.players || {})[side] || []) {
       if (!(p.minutes > 0)) continue;
-      const q = index.get(FotMob.lastName(p.name));
+      const q = index.get(lastName(p.name));
       if (!q) { U.unmatched++; continue; }
       U.players++;
       for (const key of UEFA_FIELDS) {
@@ -1024,10 +887,10 @@ async function espnCheck(pr, f) {
     // is what made the FotMob tackles rescue read 14% against a 57% price.
     const all = ep[side] || [], played = all.filter((r) => r.played);
     E.unused += all.length - played.length;
-    const index = FotMob.byLastName(played);
+    const index = byLastName(played);
     for (const p of (f.players || {})[side] || []) {
       if (!(p.minutes > 0)) continue;
-      const q = index.get(FotMob.lastName(p.name));
+      const q = index.get(lastName(p.name));
       if (!q) { E.unmatched++; continue; }
       E.players++;
       for (const key of ESPN_FIELDS) {
@@ -1507,7 +1370,6 @@ for (const [id, pr] of Object.entries(state.pending)) {
   // Tackles legs that could not be graded because 365Scores never named the
   // player's tackles. Collected here so the second source can be asked what it
   // would have done with them — see crossCheck.
-  const unknownTackles = [], gradedTackles = [];
   const legAdj = new Map(), legPC = new Map();   // see liveNow, above
   // Taken BEFORE this match's legs are added to byKey, so the shift is the one the
   // app would have been using when these legs were offered, not one that has already
@@ -1524,11 +1386,6 @@ for (const [id, pr] of Object.entries(state.pending)) {
   for (const leg of pr.legs) {
     const r = HawkSettle.legResult(leg, f);
     if (r !== "won" && r !== "lost") {
-      const t = /^p:(home|away):\d+:tackles(\d*)$/.exec(leg.id || "");
-      if (t && r === "unknown") {
-        unknownTackles.push({ side: t[1], need: +t[2] || 1, p: leg.p,
-          player: leg.player || String(leg.label || "").split(/:| to /)[0] });
-      }
       // "void" is a different thing and must not land here: it means he did not
       // play, which the feed told us. "unknown" means nobody counted.
       if (r === "unknown" && pr.league && String(leg.id || "").startsWith("p:"))
@@ -1553,19 +1410,6 @@ for (const [id, pr] of Object.entries(state.pending)) {
     legOutEP.set(leg.id, rv === "won" ? true : rv === "lost" ? false : w);
     abTally(shiftsNow, leg, w);
     slopeTally(shiftsNow, leg, w);
-    /* Tackles legs that DID grade. HELD, not counted, and handed to crossCheck
-       to be folded in only if FotMob actually resolved this match.
-
-       It used to count here, in the main leg loop, which runs for EVERY graded
-       match -- while the discarded half it is compared against is counted inside
-       crossCheck, which returns early when FotMob has no match for the fixture.
-       So the two halves spanned different populations and the report said "over
-       the same matches" anyway. The comment at newSources says this was fixed
-       after three mismatched-denominator bugs in two days; it was not. Found
-       2026-12-01 by audit. SOURCE_VERSION bumped, because what is on the board
-       was counted the old way. */
-    if (/^p:(home|away):\d+:tackles\d*$/.test(leg.id || "") && leg.p > 0 && leg.p < 1)
-      gradedTackles.push({ p: leg.p, won: w });
     n++; said += leg.p; if (w) won++;
     tally(T.byMarket[leg.market] ||= { n: 0, p: 0, won: 0 }, leg.p, w);
     if (String(leg.id || "").startsWith("p:")) {
@@ -2003,14 +1847,11 @@ for (const [id, pr] of Object.entries(state.pending)) {
     clv: ccN ? { n: ccN, hawk: r3(ccHawk), market: r3(ccMkt), d2: r3(ccD2) } : null,
     upset: upset && upset.level ? upset.level : null,
   });
-  // Last, and in its own try/catch: the second source is a reader, and nothing it
-  // does may cost a match its grade. Only for matches with player legs — a match
-  // with none has nothing to cross-check and the fetch would be wasted.
+  // The cross-checks, each in its own try/catch: they are readers, and nothing
+  // they do may cost a match its grade — one source being down must not take the
+  // other with it. Only for matches with player legs; a match with none has
+  // nothing to compare and the fetches would be wasted.
   if ((f.players || {}).home) {
-    try { await crossCheck(pr, f, unknownTackles, gradedTackles); }
-    catch (e) { console.log(`[grade] cross-check skipped for ${id}: ${e.message}`); }
-    // Third source, its own try/catch for the same reason: a reader may never cost
-    // a match its grade, and one source being down must not take the other with it.
     try { await uefaCheck(pr, f); }
     catch (e) { console.log(`[grade] uefa check skipped for ${id}: ${e.message}`); }
     try { await espnCheck(pr, f); }
@@ -2230,7 +2071,6 @@ await writeFile(path.join(ROOT, "data", "graded.json"), JSON.stringify({
   // the correlation factor is right; `matches` is the honest sample size.
   tickets: T.builders || null,
   // The second source's running report. Recorded, never applied — see crossCheck.
-  sources: T.sources || null,
   // The third source: whether 365Scores' silence is really a zero. Recorded, never
   // applied — see espnCheck.
   espn: T.espn || null,
@@ -2252,7 +2092,8 @@ console.log(`[grade] recorded ${builtTickets} builder ticket(s) across ${predict
     // The one that settles whether `agree` is right: if HAWK's ticket chances are
     // too harsh, the gap widens as `agree` climbs.
     for (const b of B.byAgree) if (b.n) console.log(`[grade]   agree ${b.lo}-${b.hi}: ${b.n} tickets  ${pct(b)}${ret(b)}`);
-    /* These two were marooned 145 lines below, inside the FotMob block, where
+    /* These two were marooned 145 lines below, inside what was then the FotMob
+       block (removed 2026-12-02), where
        B, pct and ret are all out of scope. They threw a ReferenceError on
        EVERY run — and because the three output files are written before this
        point and the workflow step carries continue-on-error, the health check
@@ -2411,113 +2252,6 @@ console.log(`[grade] recorded ${builtTickets} builder ticket(s) across ${predict
   }
 }
 {
-  const S = T.sources;
-  if (S && S.matches) {
-    console.log(`[grade] SECOND SOURCE (FotMob): ${S.resolved}/${S.matches} matches resolved, `
-      + `${S.players} players compared, ${S.unmatched} unmatched`);
-    for (const k of SRC_FIELDS) {
-      const c = S.fields[k];
-      if (!c || (!c.n && !c.onlyFM && !c.only365)) continue;
-      console.log(`[grade]   ${k.padEnd(9)} ${String(c.n).padStart(6)} compared`
-        + (c.n ? `, ${(100 * c.differ / c.n).toFixed(1)}% differ` : "")
-        + `, 365-only ${c.only365}, fotmob-only ${c.onlyFM}`
-        + (c.silentNonZero ? ` (${c.silentNonZero} where 365Scores is silent and FotMob is NOT zero)` : ""));
-    }
-    const r = S.rescue;
-    if (r.ungraded) {
-      console.log(`[grade]   tackles legs HAWK left ungraded: ${r.ungraded}; FotMob could settle ${r.settleable}.`);
-      // Both figures over the SAME legs — the ones that had a chance to compare.
-      if (r.saidN) {
-        const said = 100 * r.said / r.saidN, got = 100 * r.wonOfSaidN / r.saidN;
-        console.log(`[grade]   of ${r.saidN} with a chance attached: HAWK said ${said.toFixed(1)}%, `
-          + `${got.toFixed(1)}% would have won (gap ${got - said >= 0 ? "+" : ""}${(got - said).toFixed(1)}). `
-          + `Recorded only — settlement unchanged.`);
-        if (r.saidN >= 200 && said - got > 10) {
-          console.log(`[grade]   ^ the board never sees these, and they lose far more often than HAWK said. `
-            + `Player Tackles' record is measured without its losers.`);
-        }
-        // The comparison that means something: both halves, same matches.
-        if (r.graded) {
-          const gs = 100 * r.gradedSaid / r.graded, gw = 100 * r.gradedWon / r.graded;
-          const allN = r.graded + r.saidN, allW = r.gradedWon + r.wonOfSaidN, allS = r.gradedSaid + r.said;
-          console.log(`[grade]   over the same matches: ${r.graded} tackles legs GRADED `
-            + `(said ${gs.toFixed(1)}%, landed ${gw.toFixed(1)}%) and ${r.saidN} DISCARDED `
-            + `(said ${said.toFixed(1)}%, landed ${got.toFixed(1)}%).`);
-          console.log(`[grade]   both together: ${allN} legs, said ${(100 * allS / allN).toFixed(1)}%, `
-            + `landed ${(100 * allW / allN).toFixed(1)}% — gap ${(100 * (allW - allS) / allN).toFixed(1)} `
-            + `against the board's ${(gw - gs).toFixed(1)}. THAT difference is what dropping them hides.`);
-        }
-      } else {
-        console.log(`[grade]   none of them carried a chance yet — no verdict.`);
-      }
-    }
-  }
-}
-// Closing line: the markets where HAWK forecast better than the price, worst gap
-// first. A negative `edge` means the closing line beat HAWK on those legs.
-{
-  const rows = Object.entries(T.clv || {}).filter(([, c]) => c.n >= 200)
-    .map(([m, c]) => [m, c.n, (c.market - c.hawk) / c.n]);
-  if (rows.length) {
-    console.log(`[grade] HAWK vs the closing line (Brier, 200+ legs; + means HAWK forecast it better):`);
-    for (const [m, n, edge] of rows.sort((a, b) => b[2] - a[2]))
-      console.log(`[grade]   ${m.padEnd(30)} ${String(n).padStart(6)} legs   ${edge >= 0 ? "+" : ""}${(1000 * edge).toFixed(2)} per 1000`);
-  } else {
-    console.log(`[grade] closing line: no market has 200 two-sided legs yet (${Object.keys(T.clv || {}).length} started)`);
-  }
-}
-// Which read of a closing price predicts best. Proportional is what HAWK uses
-// everywhere today; the other two correct the lean it has towards long prices.
-// A switch needs this to be decided, not leading — see grade-demargin.mjs.
-{
-  const D = T.demargin || newDemargin();
-  if (D.n >= 200) {
-    const per = (x) => `${(1000 * x / D.n).toFixed(2)}`;
-    const best = ["prop", "power", "shin"].reduce((a, k) => (D[k] < D[a] ? k : a), "prop");
-    console.log(`[grade] DE-MARGINING over ${D.n} leg(s) (Brier per 1000, lower is better; `
-      + `${D.skipped} skipped as not comparable):`);
-    console.log(`[grade]   proportional ${per(D.prop)}   power ${per(D.power)}   shin ${per(D.shin)}`
-      + `   — best: ${best}${best === "prop" ? " (what HAWK uses — nothing to change)" : ""}`);
-    // The ladder, not a per-market mean: see newDmBands. The long prices sit in
-    // the bottom band, so that row is where the three reads have to disagree —
-    // if they do not, there is nothing here worth switching for.
-    for (const b of (D.bands || []).filter((x) => x.n >= 50)) {
-      const q = (s) => `${(100 * s / b.n).toFixed(1)}%`;
-      console.log(`[grade]   ${String(Math.round(100 * b.lo)).padStart(3)}-${String(Math.round(100 * b.hi))}%`
-        + ` ${String(b.n).padStart(6)} legs   landed ${q(b.won).padStart(6)}`
-        + `   prop ${q(b.qProp)} · power ${q(b.qPower)} · shin ${q(b.qShin)}`);
-    }
-  } else {
-    console.log(`[grade] de-margining: ${D.n} comparable leg(s) so far, need 200 (${D.skipped} not comparable)`);
-  }
-}
-// The money ledger. Flat 1 unit a leg at the closing price, by the edge HAWK
-// claimed. The question is whether the right-hand bands pay: if HAWK calling
-// something 5% value does not return more than HAWK calling it 5% bad, the
-// claim is decoration. Read it slowly — 500 legs in a band is still noise.
-{
-  const E = T.ev || newEv();
-  const roi = (c) => (c.stake ? `${((c.back - c.stake) / c.stake * 100 >= 0 ? "+" : "")}${((c.back - c.stake) / c.stake * 100).toFixed(1)}%` : "—");
-  if (E.n >= 200) {
-    console.log(`[grade] MONEY LEDGER over ${E.n} leg(s) — flat 1u at the closing price, by HAWK's claimed edge:`);
-    for (const b of E.bands.filter((x) => x.n)) {
-      const lbl = `${b.lo <= -9 ? "   <" : (100 * b.lo).toFixed(0)}${b.lo <= -9 ? "" : "%"} to ${b.hi >= 9 ? "+∞" : `${(100 * b.hi).toFixed(0)}%`}`;
-      console.log(`[grade]   edge ${lbl.padStart(14)}  ${String(b.n).padStart(6)} legs   `
-        + `won ${String(b.won).padStart(5)} vs ${b.said.toFixed(1).padStart(7)} expected   returns ${roi(b).padStart(7)}`);
-    }
-    // Which markets pay WHEN HAWK SAYS SO — the cell a selection rule would use.
-    const rows = Object.entries(E.byMarket).filter(([, m]) => m.pos.n >= 100)
-      .sort((a, b) => (b[1].pos.back - b[1].pos.stake) / b[1].pos.stake - (a[1].pos.back - a[1].pos.stake) / a[1].pos.stake);
-    if (rows.length) {
-      console.log(`[grade]   markets where HAWK claimed ${(100 * E.minEdge).toFixed(0)}%+ edge (100+ legs), best first:`);
-      for (const [m, c] of rows)
-        console.log(`[grade]     ${m.padEnd(26)} ${String(c.pos.n).padStart(5)} legs  ${roi(c.pos).padStart(7)}   (all legs in this market: ${roi(c.all)})`);
-    } else {
-      console.log(`[grade]   no market has 100 legs at ${(100 * E.minEdge).toFixed(0)}%+ claimed edge yet`);
-    }
-  } else {
-    console.log(`[grade] money ledger: ${E.n} priced leg(s) so far, need 200`);
-  }
   // The legs the forecast block cannot score: one-option lines, almost all of
   // them correct scores. Reported apart from the headline on purpose.
   const O = E.oneSided;

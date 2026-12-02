@@ -222,8 +222,10 @@ jobs:
               # and are not failures, so they come out of the denominator — UEFA
               # runs three competitions and most runs grade none of them.
               # The floor of 10 keeps a quiet night from crying wolf.
-              for key, label, skip in (("sources", "FotMob", None),
-                                       ("espn", "ESPN", "noSlug"),
+              # ("sources", "FotMob") was here until FotMob was removed on
+              # 2026-12-02. The alert fired correctly — 0 of 19 — and the right
+              # answer to a correct alarm is to fix the thing, not mute it.
+              for key, label, skip in (("espn", "ESPN", "noSlug"),
                                        ("uefa", "UEFA", "noComp")):
                   blk = g.get(key) or {}
                   tried = (blk.get("matches") or 0) - ((blk.get(skip) or 0) if skip else 0)

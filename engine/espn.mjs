@@ -6,7 +6,7 @@
 // 365Scores publishes a player's stat row only once the number is non-zero. For
 // TACKLES that silence is handled: hawk-settle.js checks the team total and returns
 // "unknown" when tackles are unaccounted for, so the leg goes ungraded rather than
-// wrongly lost, and [[engine/fotmob.mjs]] measures what a second source would have
+// wrongly lost, and [[engine/uefa.mjs]] measures what a second source would have
 // rescued. For every OTHER player stat there is no such escape — `countOf(null)` is
 // 0, so a missing row settles the leg as a LOSS. HAWK is already betting that
 // 365Scores' silence means zero, in the same code the Vault settles real bets with,
@@ -27,7 +27,11 @@
 // TWO FIELDS DELIBERATELY NOT COMPARED
 //  * tackles — ESPN has no per-player tackles at all, only team totalTackles and
 //    effectiveTackles. The one market FotMob uniquely covers is the one ESPN
-//    cannot. Do not unwire FotMob.
+//    cannot. That was FotMob's job until 2026-12-02, when it was removed: the
+//    endpoint began answering 401 behind a signed-header gate, and its
+//    robots.txt and terms forbid automated use regardless. engine/uefa.mjs
+//    covers tackles now, and better — `tackles` and `tackles_won` as two
+//    fields, against FotMob's one ambiguous count.
 //  * cards — 365Scores' stats block UNDER-COUNTS them, which is why hawk-settle
 //    reads cards from `game.events` instead. Comparing the stats block would
 //    manufacture a disagreement that is a known artefact of the reader, the same

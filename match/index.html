@@ -1022,6 +1022,24 @@
     if (p.mix && p.mix.ignored) {
       say.push(`HAWK's own ratings disagreed with the bookmakers far enough to be set aside here,
         so that is their price.`);
+    } else if (!mo && p.modelXL && mw != null) {
+      /* NOT "no ratings of its own". The two sides being rated in different
+         leagues stops HAWK PUBLISHING a head-to-head figure (sameLeague in
+         engine.js), and it does not stop the blend using one: every European
+         tie and every cross-division cup tie is priced with lamModel at the
+         normal weight. Measured on Inter v Stuttgart, Champions League,
+         2026-11-25 — w 0.7, so 30% of the number this sentence explains was
+         HAWK's own ratings while the sentence said there were none. The
+         per-outcome gap stays unsaid because a Serie B or Bundesliga rating is
+         measured against its own league's average, which is exactly what makes
+         it unsafe to quote. */
+      say.push(mw === 0
+        ? `No bookmaker consensus for this one, so that is HAWK's own ratings alone — and the
+           two sides are rated in different leagues, so treat it as a rough estimate rather than
+           a like-for-like comparison.`
+        : `${Math.round((1 - mw) * 100)}% of that is HAWK's own team ratings and the rest the
+           bookmakers'. The two sides are rated in different leagues, so HAWK's share is a rough
+           cross-league estimate — which is why no per-outcome comparison is shown for it.`);
     } else if (!mo) {
       say.push(`HAWK has no ratings of its own for this fixture yet — that is the bookmakers'
         price, de-margined.`);

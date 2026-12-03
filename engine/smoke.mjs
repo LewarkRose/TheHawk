@@ -256,6 +256,32 @@ for (const file of ["match/index.html", "acca/index.html"]) {
   }
 }
 
+// 0b. A CONSTANT WRITTEN TWICE CAN DRIFT. engine/model.py and builder/engine.js
+// each define MARKET_WEIGHT, DC_RHO, MAX_GOALS and REF_SHRINK_GAMES, and nothing
+// imports one into the other -- Python builds the team ratings on the Action,
+// JavaScript prices the ticket in the browser. All four agree today (0.7, -0.10,
+// 10, 10). Changing either copy alone would break nothing visible: the ratings
+// would simply be built with one number and the ticket priced with the other,
+// and HAWK would be quietly incoherent in a way no page could show. Same family
+// as the derby check above, and found by the same sweep -- list every copy of
+// one shared rule in a column and read down it.
+{
+  const py = await readFile(path.join(ROOT, "engine/model.py"), "utf8").catch(() => null);
+  const js = await readFile(path.join(ROOT, "builder/engine.js"), "utf8").catch(() => null);
+  check(py && js, "engine/model.py or builder/engine.js could not be read for the constants check");
+  const first = (src, re) => { const m = src ? src.match(re) : null; return m ? parseFloat(m[1]) : null; };
+  for (const name of ["MARKET_WEIGHT", "DC_RHO", "MAX_GOALS", "REF_SHRINK_GAMES"]) {
+    const a = first(py, new RegExp(`^${name} *= *(-?[0-9.]+)`, "m"));
+    // String.raw, because `\b` in a plain template literal is the BACKSPACE
+    // character, not a word boundary -- the regex would match nothing and this very
+    // check would block the deploy. Caught here on the first run, 2026-12-03.
+    const b = first(js, new RegExp(String.raw`\b${name} *= *(-?[0-9.]+)`));
+    check(a !== null && b !== null && Math.abs(a - b) < 1e-9,
+      `${name} disagrees: engine/model.py says ${a}, builder/engine.js says ${b}. `
+      + `The ratings are built with one and the ticket is priced with the other.`);
+  }
+}
+
 // 1. The data files the site needs are there and readable.
 for (const f of ["data/meta.json", "data/fixtures.json"]) {
   try { JSON.parse(await readFile(path.join(ROOT, f), "utf8")); } catch (e) { failures.push(`${f} missing or broken (${e.message})`); }

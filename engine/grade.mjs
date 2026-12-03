@@ -237,7 +237,7 @@ const newCell = () => ({ n: 0, p: 0, won: 0, stake: 0, back: 0 });
 const newBuilders = () => ({ stake: 0, back: 0,
   ver: BUILDER_VERSION, n: 0, won: 0, p: 0, matches: 0, skipped: 0, clamped: 0,
   vault: { n: 0, won: 0, p: 0, byLegs: {} },
-  byLegs: {}, byOpen: {}, byFocus: {},
+  byLegs: {}, byOpen: {}, byFocus: {}, byFocusLegs: {},
   byChance: TICKET_BANDS.map(([lo, hi]) => ({ lo, hi, ...newCell() })),
   byAgree: AGREE_BANDS.map(([lo, hi]) => ({ lo, hi, ...newCell() })),
   byWorth: {},
@@ -1772,6 +1772,20 @@ for (const [id, pr] of Object.entries(state.pending)) {
       tickTally(B.byLegs[t.n || ids.length] ||= newCell(), p, w, b365);
       tickTally(B.byOpen[openOf(ids)] ||= newCell(), p, w, b365);
       if (t.focus) tickTally(B.byFocus[t.focus] ||= newCell(), p, w, b365);
+      /* byFocus and byLegs CROSSED, because apart neither can answer the
+         question the other one raises. Read off this file on 2026-12-03: Mix
+         returned -32.7% against Match's -22.1% over ~7,000 tickets each, which
+         reads as "player props cost 10.7 points". But byLegs falls -16.7 /
+         -26.8 / -33.6 / -38.6 across 2 / 3 / 4 / 5 legs, so one extra leg costs
+         7-10 points on its own -- and Mix has more leg types to choose from, so
+         it almost certainly carries more of them. The same confound already
+         overturned the prop-surcharge finding once: 0.805 vs 0.893 of fair was
+         leg count in disguise, and held still the prop effect was -0.012.
+         ||= on byFocusLegs as well as the cell, because graded.json predates
+         this key: newBuilders() only overwrites keys the source HAS, which is
+         the trap recorded above `stake` and `back`. */
+      if (t.focus)
+        tickTally((B.byFocusLegs ||= {})[`${t.focus} / ${t.n || ids.length} legs`] ||= newCell(), p, w, b365);
       tickTally(B.byChance.find((x) => p >= x.lo && p < x.hi), p, w, b365);
       if (t.agree != null) tickTally(B.byAgree.find((x) => t.agree >= x.lo && t.agree < x.hi), p, w, b365);
       // Was the "worth it" check right? p x b365 is what HAWK thought the ticket

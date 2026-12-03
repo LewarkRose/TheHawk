@@ -1848,6 +1848,7 @@ for (const [id, pr] of Object.entries(state.pending)) {
                         // forever: `state.pending` is deleted the moment a match
                         // is graded, and this file is the only thing that keeps
                         ...(pr.probs.model ? { model: pr.probs.model } : {}),
+                        ...(pr.probs.xLeague ? { xLeague: true } : {}),
                         ...(pr.probs.market ? { market: pr.probs.market } : {}),
                         ...(pr.probs.w != null ? { w: pr.probs.w } : {}),
                         ...(pr.probs.ignored ? { ignored: true } : {}) } : null,
@@ -1944,6 +1945,17 @@ for (const league of HAWK.LEAGUES) {
            Recording only. Nothing here changes a price. */
         probs: { home: +m.probs.home.toFixed(3), draw: +m.probs.draw.toFixed(3), away: +m.probs.away.toFixed(3),
                  ...(m.probs.model ? { model: [r3(m.probs.model.home), r3(m.probs.model.draw), r3(m.probs.model.away)] } : {}),
+                 /* A cross-division cup tie carries the same three numbers under
+                    `model` with `xLeague: true` beside them. They are NOT
+                    comparable with the rest -- a Serie B rating is relative to a
+                    Serie B average -- so every reader of this block must either
+                    filter them out or score them as their own class. They are
+                    here because the blend and the veto used them: without the
+                    row there is no way to find out afterwards whether the veto
+                    was right, and that was 6 of the 486 matches on record with
+                    the model deleted before it was written down. */
+                 ...(!m.probs.model && m.probs.modelXL
+                   ? { model: [r3(m.probs.modelXL.home), r3(m.probs.modelXL.draw), r3(m.probs.modelXL.away)], xLeague: true } : {}),
                  ...(m.probs.market ? { market: [r3(m.probs.market.home), r3(m.probs.market.draw), r3(m.probs.market.away)] } : {}),
                  ...(m.probs.mix && m.probs.mix.market != null ? { w: r3(m.probs.mix.market) } : {}),
                  ...(m.probs.mix && m.probs.mix.ignored ? { ignored: true } : {}) },

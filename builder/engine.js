@@ -3337,6 +3337,26 @@
     // HAWK's own ratings (goals & xG), before blending with the market.
     const Mm = an.lamModel && an.sameLeague ? scoreMatrix(...an.lamModel) : null;
     const model = Mm ? { home: sumCells(Mm, (i, j) => i > j), draw: sumCells(Mm, (i, j) => i === j), away: sumCells(Mm, (i, j) => i < j) } : null;
+    /* THE SAME THREE NUMBERS FOR A CROSS-DIVISION TIE, FOR THE RECORD ONLY.
+
+       sameLeague is right to keep these off the page: Cremonese's Serie B
+       attack and defence are measured against a Serie B average, so "15.7%"
+       is not a sentence anyone should be shown. But sameLeague does NOT gate
+       the two places lamModel is actually USED -- the blend (see lamBlend) and
+       the MAX_LOGIT_GAP veto in marketTrust. So on a cup tie between divisions
+       HAWK prices with a model, overrules itself with that same model, and
+       until now wrote down neither, which made these the only matches where
+       the weight question could never be asked afterwards.
+
+       Measured case, Como 0-2 Cremonese (Coppa Italia, 2026-12-02): model
+       58.8 / 25.5 / 15.7 against the book's 78.6 / 13.6 / 7.8, vetoed as a
+       disagreement, and the 15.7% was on the side that won. One match proves
+       nothing -- which is the whole reason to start counting.
+
+       Nothing reads modelXL except grade.mjs. match/index.html reads
+       probs.model in an either/or chain and must keep seeing null here. */
+    const Mx = an.lamModel && !an.sameLeague ? scoreMatrix(...an.lamModel) : null;
+    const modelXL = Mx ? { home: sumCells(Mx, (i, j) => i > j), draw: sumCells(Mx, (i, j) => i === j), away: sumCells(Mx, (i, j) => i < j) } : null;
     const prices = bookPrices(an, legs), opens = bookPrices(an, legs, PRICE_BOOK, "opens");
     const offered = bookTypes(an);
     // Keep Bet365's prices on the legs themselves too: "Value first" builds use them.
@@ -3369,7 +3389,7 @@
       lineups: Object.fromEntries(Object.entries(an.lineups).map(([s, v]) => [s, { ...v, guess: !!(an.lineupGuess || {})[s],
                                                                                    check: (an.lineupCheck || {})[s] || null }])),
       probs: { home: sumCells(M, (i, j) => i > j), draw: sumCells(M, (i, j) => i === j), away: sumCells(M, (i, j) => i < j),
-               market, polymarket: an.polymarket, model, mix: { market: an.marketW, ignored: !!an.ignored } },
+               market, polymarket: an.polymarket, model, modelXL, mix: { market: an.marketW, ignored: !!an.ignored } },
       expected: sim.exp, grid, table: { home: tableRow(an.homeComp), away: tableRow(an.awayComp) }, form: an.form,
       // the halves behind `expected` — see strengthOf. Null for a side whose
       // league HAWK has no profile for, which is every international and most

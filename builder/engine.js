@@ -2281,7 +2281,44 @@
        constant. Nothing changes today: a key with no shift and no trust entry
        behaves exactly as it did. The board's byKey will carry the new names
        from the next grade, and the old "Full Time Result" row stops growing. */
-    const r = /^(res|dc|h1res|h2res):(home|draw|away)$/.exec(id || "");
+    /* AND "TO QUALIFY", for exactly the same reason, found 2026-12-03.
+
+       It is the one result-shaped market still missing from this list, and it
+       fails the same way: both sides of a tie are offered on every cup match
+       and they sum to one, so `byMarket["To Qualify"]` reads 364 legs, 182.93
+       said against 183 won -- 0.500 by construction, flawless, and measuring
+       nothing. With no key here there is no `byKey` row, no `keyBands`, and no
+       way for the walk-forward gate to look at it at all.
+
+       It is not flawless. Across the seven cup ties on 2026-12-03, HAWK and
+       Bet365 agree on the 90-minute result to within a point -- they should,
+       HAWK is 85% market there -- and disagree only about who wins a tie that
+       is LEVEL after 90. HAWK hands the favourite 60.2% of those, Bet365 55.1%,
+       and HAWK's qualify price came out above the de-margined book price on
+       all seven, by +2.9 points on average. That is `etShare`, one line:
+
+           0.5 + ((pH / (pH + pA)) - 0.5) * 0.6
+
+       The 0.6 is NOT being changed here, and should not be changed on seven
+       ties in one evening. Backing out what it would have to be to match the
+       book gives -1.69 to +1.22 across those same seven, so the gap is not
+       cleanly one coefficient, and a constant fitted to a sample that was never
+       the graded legs is the mistake TACKLE_SCALE made twice before it
+       reconciled (see MODEL_VERSION above).
+
+       This gives the gate a key per side instead, so the existing walk-forward
+       measures the lean on the real record and applies a shift only once it has
+       proved it helps. Nothing changes today: a key with no shift and no trust
+       entry behaves exactly as it did, `byMarket` keeps its old row, and the
+       new `To Qualify · Home` / `· Away` rows start from the next grade.
+
+       Home/away is a blunt split for a lean that is really about the FAVOURITE,
+       but it is the split the rest of this function uses, and in these ties the
+       favourite is usually the away side -- the bigger club at a minnow. The
+       band slope (fitSlope) is what actually catches "over-confident when the
+       number is high", and it needs this key to exist before it can see any of
+       it. To Qualify is a small market: 364 legs against ~550,000. */
+    const r = /^(res|dc|h1res|h2res|qual):(home|draw|away)$/.exec(id || "");
     return r ? `${market} · ${r[2][0].toUpperCase()}${r[2].slice(1)}` : null;
   }
   const adjOf = (legs, ids) => ids.reduce((s, id) => s * ((legs[id] && legs[id].adj) || 1), 1);

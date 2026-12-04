@@ -44,6 +44,33 @@
 /* same component as the Scores link beside it, because it does the same job --
    it just opens the card here instead of going to it */
 .back.fxnav{appearance:none;border:0;background:none;cursor:pointer;padding:0}
+/* The hero's copy scrolls away with the hero, and you decide to look at
+   another match halfway down the card, not at the top of it. So the SAME
+   control docks to the corner once its own copy has gone behind the nav --
+   never both at once, because two buttons saying one thing read as two.
+   Bottom LEFT: hawk-alerts owns bottom right on a PC, and on a phone the
+   corner is where a thumb already is. Its own class name, not a bare one:
+   hawk.css is one flat namespace and `.dock` would have been somebody's. */
+.fxdock{position:fixed;left:clamp(14px,3vw,30px);bottom:24px;z-index:390;
+  appearance:none;cursor:pointer;padding:11px 16px;border-radius:999px;
+  border:1px solid var(--rule-2);background:rgba(13,13,16,.9);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  box-shadow:0 12px 34px -14px #000;
+  /* `.back` carries `animation:rise ... both`, whose fill would pin the
+     opacity this needs to own */
+  animation:none;opacity:0;transform:translateY(10px);pointer-events:none;
+  transition:opacity .45s var(--film),transform .45s var(--film),
+    color .4s var(--film),border-color .4s var(--film)}
+.fxdock.on{opacity:1;transform:none;pointer-events:auto}
+.fxdock:hover{border-color:rgba(212,169,78,.4)}
+/* while the drawer is open it is already answered, and it would sit on the
+   dimmed page beside it */
+body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
+@media (max-width:620px){.fxdock{left:14px;bottom:14px;padding:10px 14px}}
+@media (prefers-reduced-motion:reduce){
+  .fxdock{transition:opacity .2s linear;transform:none}
+  .fxdock.on{transform:none}
+}
 /* Where the page lands when you press Build. The nav is sticky and its height
    is measured into --navh by hawk-nav.js (a phone bar is not the desktop one),
    so the offset follows it rather than hardcoding the 88px the rail uses. */
@@ -315,6 +342,8 @@
     <a href="../vault/">vault</a> ·
     prices from <span id="book">Bet365</span> where the feed carries them</div>
 </footer>
+
+<button type="button" class="back fxdock" id="fxDock" aria-expanded="false">&#8646; Other matches</button>
 
 <script src="../builder/engine.js"></script>
 <script src="../assets/hawk-bg.js"></script>
@@ -3327,8 +3356,8 @@
     const want = on == null ? !fxDrawer.classList.contains("on") : on;
     fxDrawer.classList.toggle("on", want);
     document.body.classList.toggle("drawn", want);
-    const btn = $("#fxNav");
-    if (btn) btn.setAttribute("aria-expanded", String(want));
+    document.querySelectorAll("#fxNav,#fxDock").forEach((b) =>
+      b.setAttribute("aria-expanded", String(want)));
     if (want) fxFill();
   }
 
@@ -3387,8 +3416,28 @@
   }
 
   {
-    const btn = $("#fxNav");
+    const btn = $("#fxNav"), dock = $("#fxDock");
     if (btn) btn.addEventListener("click", () => fxToggle());
+    if (btn && dock) {
+      dock.addEventListener("click", () => fxToggle());
+      // Measured against --navh rather than a number: a phone bar is not the
+      // desktop one, and hawk-nav.js has already written it by the time this
+      // runs. Cached, because this is read on every scroll frame.
+      let navh = 91;
+      const measure = () => {
+        const v = parseFloat(getComputedStyle(document.documentElement)
+          .getPropertyValue("--navh"));
+        navh = v > 0 ? v : 91;
+      };
+      // the hero's copy counts as gone once the nav has covered it, not once
+      // it has left the window -- otherwise there is a stretch of page with
+      // neither button reachable
+      const sync = () => dock.classList
+        .toggle("on", btn.getBoundingClientRect().bottom < navh);
+      measure(); sync();
+      addEventListener("scroll", sync, { passive: true });
+      addEventListener("resize", () => { measure(); sync(); });
+    }
   }
 
   // the target slider: logarithmic, so the travel is spent where prices live

@@ -913,13 +913,48 @@
     }
     return out;
   }
+  /* TEAM CORNERS, WHICH NO FEED HAWK READS CARRIES AT ALL.
+
+     365Scores returns twenty markets a match from Bet365, BWIN and STS, Total
+     Corners among them -- but only for the MATCH. Nothing in it is by team. So
+     `Bologna Over 2.5 Corners` had never had a bookmaker's price of any kind,
+     and the slip quoted HAWK's own fair odds back at itself: 1.39 against a
+     chance of 72.0%, which is 1.39. Priced that way a leg can never be bad
+     value, because the thing it is being compared to IS the thing. Measured on
+     4 Dec: Unibet were 1.25 and 1.40 where HAWK showed 1.39 and 1.51, so the
+     two slips carrying one read -21% and -28% rather than -12% and -23%.
+
+     The chances were fine -- 72.0% against Unibet's de-margined 73.4%, and
+     66.3% against 65.4%. It was only ever the price.
+
+     `lifetime` is what separates the full match from the halves: the full-time
+     market is "Total Corners by Bologna" and carries FULL_TIME, the half ones
+     are "Total Corners By Bologna - 1st Half" and carry no lifetime at all.
+     Matching on the label alone would have taken both. */
+  const KAMBI_TCORNERS = /^total corners by (.+)$/i;
   async function kambiProps(league, home, away, kickoff) {
     const ev = await kambiEvent(league, home, away, kickoff);
     if (!ev) return null;
     const j = await getJSON(`${KAMBI}/betoffer/event/${ev.id}.json?${KAMBI_Q}`, 5 * 60e3);
-    const rows = [];
+    const rows = [], corners = [];
+    // Unibet's own names for the two sides, not HAWK's, with HAWK's as the
+    // fallback -- the label being matched is Unibet's.
+    const sideOf = (nm) => {
+      const h = nameSimilarity(ev.homeName || home, nm), a = nameSimilarity(ev.awayName || away, nm);
+      return h === a ? null : h > a ? "home" : "away";
+    };
     for (const o of (j && j.betOffers) || []) {
       const label = (o.criterion || {}).englishLabel || (o.criterion || {}).label || "";
+      const tc = (o.criterion || {}).lifetime === "FULL_TIME" ? KAMBI_TCORNERS.exec(label) : null;
+      if (tc) {
+        const side = sideOf(tc[1].trim());
+        if (side) for (const x of o.outcomes || []) {
+          if (x.status !== "OPEN" || !(x.odds > 1000) || !(x.line > 0)) continue;
+          if (x.type === "OT_OVER" || x.type === "OT_UNDER")
+            corners.push({ side, over: x.type === "OT_OVER", line: x.line / 1000, price: x.odds / 1000 });
+        }
+        continue;
+      }
       const stat = (KAMBI_STAT.find(([re]) => re.test(label)) || [])[1];
       if (!stat) continue;
       for (const x of o.outcomes || []) {
@@ -928,7 +963,7 @@
         else if (x.type === "OT_YES") rows.push({ player: x.participant, key: stat, price: x.odds / 1000 });
       }
     }
-    return { event: ev.name, rows };
+    return { event: ev.name, rows, corners };
   }
 
   async function polymarket(slug, home, away) {
@@ -3163,14 +3198,32 @@
     // legs — its feed takes seconds, and waiting on it is most of a match's load.
     try {
       const covered = Object.values(legs).filter((l) => l.refPrice > 1).length;
-      const ref = covered >= 20 ? null : await Promise.race([kambiProps(league, an.home, an.away, an.kickoff), sleep(4000).then(() => null)]);
-      if (ref && ref.rows.length) {
+      // The player legs being covered used to be the only reason to ask, and
+      // the call was skipped whenever they were -- which is why the team-corner
+      // legs went a year without a price. They are never in the published prop
+      // file and never in 365Scores, so they have to ask for themselves.
+      const needCorners = Object.keys(legs).some((id) => id.startsWith("tcorners:") && !(legs[id].refPrice > 1));
+      const ref = covered >= 20 && !needCorners
+        ? null : await Promise.race([kambiProps(league, an.home, an.away, an.kickoff), sleep(4000).then(() => null)]);
+      if (ref && (ref.rows.length || (ref.corners || []).length)) {
         for (const leg of Object.values(legs)) {
           const k = leg.kind === "player" ? propKey(leg) : null;
           const hit = k && !(leg.refPrice > 1) && ref.rows.find((r) => r.key === k && samePlayer(r.player, leg.player));
           if (hit) { leg.refPrice = hit.price; leg.refBook = REF_BOOK; }
         }
+        // The price only. The chance is left exactly where the model put it:
+        // the learning gate has already tested shifting Team Corners on its own
+        // walk-forward and withheld it (-0.34 at sigma -2.91 over 26,644 legs),
+        // because the ladder rotates rather than sits high or low -- HAWK reads
+        // +2.5 points at Over 2.5 and -1.3 at Over 5.5, and no single shift
+        // fixes both. Nothing here second-guesses that.
+        let cp = 0;
+        for (const c of ref.corners || []) {
+          const leg = legs[`tcorners:${c.side}:${c.over ? "o" : "u"}${c.line}`];
+          if (leg && !(leg.refPrice > 1)) { leg.refPrice = c.price; leg.refBook = REF_BOOK; cp++; }
+        }
         an.refEvent = ref.event;
+        if (cp) an.refCorners = cp;
       }
     } catch (e) { console.warn("[hawk] Unibet prices:", e.message); }
     /* WHAT IS BEHIND A PLAYER PRICE, SAID OUT LOUD.
@@ -3455,7 +3508,8 @@
          nothing at all. That distinction is the whole caveat on a prop leg —
          see hawk-prop-prices-are-estimates. Found 2026-12-01 by audit. */
       refSource: an.refFile || an.refEvent
-        ? { ...(an.refFile || {}), ...(an.refEvent ? { event: an.refEvent } : {}) } : null,
+        ? { ...(an.refFile || {}), ...(an.refEvent ? { event: an.refEvent } : {}),
+            ...(an.refCorners ? { corners: an.refCorners } : {}) } : null,
       upset: upsetRadar(an, M, squads, sim.exp), tie: tieInfo(an),
       // see resLeg — the early-payout model, published so it can be graded
       epFit: sim.epFit || null,

@@ -1665,9 +1665,14 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
   const AB_KEY = "hawk.autobuild";
   const AB_DEF = { target: 4, style: "Balanced", maxLegs: 5, focus: "Mix",
                    // 0 = whatever the style says; anything else raises its floor
-                   picks: "likely", favourite: true, extras: false, priced: true, options: 5, minLeg: 0 };
+                   picks: "likely", favourite: true, extras: false, options: 5, minLeg: 0 };
   let AB = { ...AB_DEF };
   try { AB = { ...AB_DEF, ...JSON.parse(localStorage.getItem(AB_KEY) || "{}") }; } catch { /* defaults */ }
+  /* `priced` was a switch here until 2026-12-05 and is remembered in this
+     same object, so anyone who had it on carries a `priced: true` that
+     nothing reads any more. Dropped on load rather than left to sit in the
+     store looking like a setting. */
+  delete AB.priced;
   const abSave = () => { try { localStorage.setItem(AB_KEY, JSON.stringify(AB)); } catch { /* private */ } };
 
   /* Bet365's two settling rules, on the SAME keys the Vault and the settler
@@ -1776,7 +1781,6 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       <div class="two">${step("maxLegs", 2, 12, "legs")}${step("options", 2, 8, "options")}</div>
       ${legCost(+AB.maxLegs || 0)}
       <div class="tog">
-        <button type="button" data-sw="priced" aria-pressed="${String(!!AB.priced)}">${esc(S.book)}-priced · no props</button>
         <button type="button" data-sw="favourite" aria-pressed="${String(!!AB.favourite)}">Favourite first</button>
         <button type="button" data-sw="extras" aria-pressed="${String(!!AB.extras)}">Fouls, tackles, offsides</button>
       </div>
@@ -1969,24 +1973,19 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
         : `for the <b>likeliest ticket</b> it can make`}, up to <i>${AB.maxLegs} legs</i>, picking
       ${AB.picks === "value" ? "the legs <i>Bet365 overprices</i>" : `the <i>${esc(made)}</i>`} —
       each one landing between <i>${band}</i>.${
-        /* THE TWO SETTINGS THAT CANCEL EACH OTHER.
+        /* NOTHING ABOUT ESTIMATED PRICES IS SAID HERE ANY MORE.
 
-           Focus "Players" builds from player props; the Bet365-priced switch
-           bans every leg the feed has no price for, which is every player
-           prop there has ever been. Both on, and the builder has almost
-           nothing to pick from: measured on Arsenal v City, asking for 4.00
-           came back with a ONE-LEG ticket at 1.28 and the panel said nothing
-           about why.
+           This sentence used to carry a branch for the "Bet365-priced · no
+           props" switch, including a warning that it cancelled with the
+           "Players" focus. The switch is gone (see the note at the build
+           body below) and so is the contradiction.
 
-           Said here rather than fixed by overriding one of them. They are
-           both settings the user pressed, and a panel that quietly undoes a
-           switch you can still see pressed is worse than a panel that tells
-           you the two disagree. */
-        AB.focus === "Players" && AB.priced
-          ? ` <b>But ${esc(S.book)}-priced is on, and it bans every player prop</b> — these two
-             settings cancel, so there is almost nothing to build from. Turn one off.`
-        : AB.priced ? ` Only legs with a real ${esc(S.book)} price.`
-        : " Player props are in, so the price is partly estimated."}${
+           It is not replaced with "the price is partly estimated", which is
+           what the switch-off branch used to say, because this line runs
+           BEFORE the build and cannot know: whether a ticket contains a
+           guessed-price leg depends on which legs the engine picks, and on
+           most matches now it picks none. The slip marks the ones it did,
+           leg by leg, which is where a claim about a price belongs. */
         AB.favourite ? "" : " It need not start with the favourite."}${
         /* Pins are said in the SETTINGS and not only on the leg they are on,
            because this is the one setting you turn on from somewhere else on
@@ -2489,29 +2488,42 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
     // a percentage in the settings, a probability to the engine
     minLeg: (+AB.minLeg || 0) / 100,
     favourite: !!AB.favourite, extras: !!AB.extras,
-    /* WHY THIS SWITCH IS ON BY DEFAULT — and it is NOT the reason that used
-       to be written here.
+    /* THE "BET365-PRICED · NO PROPS" SWITCH IS GONE. Removed 2026-12-05 at
+       Lewzu's ask — "HAWK can give me a player prop if he thinks it is
+       great" — and the measurements agree with him twice over.
 
-       The old note: "a build containing a prop comes in at 0.741 of fair,
-       one without at 0.924". Re-measured 2026-11-29 over 621 single-match
-       builders in the log, the raw gap is real and nearly as big: 0.805 of
-       fair with a prop against 0.893 without.
+       It never saved money. The old note here claimed "a build containing a
+       prop comes in at 0.741 of fair, one without at 0.924", and the
+       re-measure on 2026-11-29 over 621 logged builders looked similar:
+       0.805 against 0.893. But prop tickets carry 4.8 legs and clean ones
+       2.9, and the cut grows with leg count on its own — 8.0% / 13.4% /
+       17.1% at two, three and four legs over 435 struck builders. Hold leg
+       count still and the prop effect is −0.012 of fair, inside a noise
+       band of −0.068 to +0.045. The switch bought nothing measurable.
 
-       But the prop tickets carry 4.8 legs and the clean ones 2.9, and the
-       cut grows with leg count on its own — 8.0% / 13.4% / 17.1% at two,
-       three and four legs over 435 struck builders. Hold leg count still and
-       the prop effect is −0.012 of fair, inside a noise band of −0.068 to
-       +0.045 across the 55 prop tickets that have a real comparison. At 2,
-       3 and 4 legs the gaps are −0.008, −0.008 and −0.014.
+       What it was kept for — "every leg is one Bet365 actually quotes, so
+       the price under the build is a reading, not an estimate" — stopped
+       being true, and by the end was backwards. It banned every leg where
+       `bookPrice` was missing AND the leg was a prop, and `bookPrice` means
+       365Scores' Bet365 window, which has never carried a prop. Unibet's
+       does. Measured on Napoli v Lecce, 2026-12-05: 480 legs, 317 player
+       props, and 205 of them (65%) carry a real bookmaker price — shots,
+       shots on target, scorer, assist, score-or-assist, booked, tackles,
+       saves. Only fouls committed and fouls won are still HAWK's own guess.
 
-       So the switch does not save you eighteen points, or nine, and on this
-       evidence it may not save you anything. What it does is keep every leg
-       on the ticket to one Bet365 actually quotes, which is the only reason
-       the price under the build is a reading rather than an estimate —
-       props are never in the feed, so HAWK invents their price from its own
-       slips. That is worth defaulting to, and it is a different claim from
-       the one it replaced. Do not restore the old number. */
-    priced: !!AB.priced,
+       So the switch was throwing away 205 priced legs to avoid 112 guessed
+       ones, and the builder filled the gap with corners, cards and goals
+       lines the feed does not publish either — which HAWK then has to
+       invent prices for. Same match, same settings, `guessed` legs per
+       ticket: "Most likely" 3 with the switch on and 1 with it off;
+       "Overpriced" 1 on and 0 off. The control named for honest prices was
+       producing the less honestly priced ticket.
+
+       Nothing replaces it, because the engine already does this job better:
+       a prop with no price of any kind sits behind the one-guessed-leg gate
+       (see `passes` in engine.js), so at most one per ticket, preferring one
+       you have priced on Bet365 before. The engine still accepts a `priced`
+       flag; this page no longer sends one. */
     /* The legs you pinned. The engine has taken `locked` since it was written
        -- it is the same field Swap uses to hold the rest of the ticket still
        -- and until now nothing on this page ever sent one, so pressing Build

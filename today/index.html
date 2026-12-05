@@ -292,6 +292,9 @@
     const byId = new Map(S.games.map((g) => [String(g.id), g]));
 
     if (!pending.length) {
+      // The track count below is set inline per paint, so it has to be let go
+      // of here: a .tk.wide inside a one-track grid is a 360px empty state.
+      $("#run").style.gridTemplateColumns = $("#run").style.width = $("#run").style.maxWidth = "";
       $("#run").innerHTML = `<div class="tk wide"><div class="skel">Nothing running. Everything you have
         placed is settled.</div></div>`;
       $("#runN").textContent = "";
@@ -332,8 +335,31 @@
        then soonest, so the ones that can still move are at the top of it. */
     $("#run").innerHTML = rows.map((r) => {
       const b = r.b;
-      const sel = (b.legs || []).map((l) => l.selection || "").filter(Boolean).join(" + ") || "—";
-      const where = (b.legs || []).map((l) => l.fixture || "").filter(Boolean)[0] || "";
+      /* ONE LINE PER LEG, because a bet builder is not a sentence.
+
+         This read `b.legs.map(l => l.selection).join(" + ")` and printed the
+         result as one paragraph. A Vault leg IS a whole builder, though: the
+         match page writes `selection` as its sub-legs joined with " & " (see
+         the note by `const sel` in match/index.html), so a five-leg ticket
+         arrived here as "Emiliano Martinez: 2+ Saves & Alisson: 2+ Saves &
+         Over 6.5 Corners (7+) & Chelsea +1.5 Handicap (not beaten by 2+) &
+         Chelsea Over 3.5 Corners (4+)" — four wrapped lines with the
+         boundaries between bets hidden inside them. Lewzu, 2026-12-05.
+
+         `l.hawk.legs` is the same source the VAULT already lists from and the
+         same one the settler grades from, so the three cannot disagree about
+         what is on your ticket. The fallback splits `selection` back on " & "
+         for the hand-logged tickets and the v1 imports that have no `hawk`
+         part — those legs were joined by this app, so splitting them is
+         reversing a join, not parsing prose. */
+      const hawkLegs = (b.legs || []).flatMap((l) => (l.hawk && l.hawk.legs) || []);
+      const items = (hawkLegs.length
+        ? hawkLegs.map((h) => h.label || "")
+        : (b.legs || []).flatMap((l) => String(l.selection || "").split(" & "))
+        ).map((x) => x.trim()).filter(Boolean);
+      // EVERY fixture, not just the first. An acca spans matches and this line
+      // named one of them, so a two-match ticket read as if it were on one.
+      const where = [...new Set((b.legs || []).map((l) => l.fixture || "").filter(Boolean))].join(" · ");
       const p = r.now && Number.isFinite(r.now.p) ? r.now.p : null;
       const when = r.live ? `Live · ${esc(r.clock || "")}`
         : r.today ? `Kicks off ${esc(hhmm((r.gs[0] || {}).kickoff) || "today")}`
@@ -345,11 +371,35 @@
         <div class="top"><span class="s">${money(b.stake)} @ <b>${(+b.odds || 0).toFixed(2)}</b>
             → ${money(b.potentialReturn)}</span>
           <span class="p${p == null ? " q" : ""}">${p == null ? "—" : pct(p)}</span></div>
-        <div class="sel">${esc(sel)}</div>
-        <div class="where">${esc(where)}${b.legs && b.legs.length > 1 ? ` · ${plural(b.legs.length, "leg")}` : ""}</div>
+        ${items.length
+          ? `<ul class="sel">${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`
+          : `<div class="sel">—</div>`}
+        <!-- the leg count is the count of LEGS, which is what the list above
+             shows. It was b.legs.length, so the five-leg builder in the
+             screenshot that started this said nothing at all. -->
+        <div class="where">${esc(where)}${items.length > 1 ? ` · ${plural(items.length, "leg")}` : ""}</div>
         <div class="when"><span class="d"></span>${when}</div>
         ${p == null ? "" : `<div class="bar"><i style="width:${Math.max(2, Math.round(100 * p))}%"></i></div>`}</a>`;
     }).join("");
+    /* DON'T PAINT SIX COLUMNS FOR ONE TICKET.
+
+       `.grid.m3` is `repeat(auto-fill, minmax(250px, 1fr))`, and auto-fill
+       keeps the empty tracks it makes. The grid paints the 1px rules by
+       having an ink background behind its children, so on a wide screen one
+       running ticket came with a dark slab five columns long beside it.
+       auto-fit is not the fix either: it collapses the empties and then
+       stretches the one card to the full 1700px.
+
+       So below three tickets, ask for exactly that many tracks and let the
+       grid shrink to them. `minmax(0, 360px)` with `fit-content` means a
+       phone narrower than 360 gets the width it has rather than an overflow.
+       At three or more the class is left alone and fills the row as before. */
+    {
+      const g = $("#run"), few = rows.length < 3;
+      g.style.gridTemplateColumns = few ? `repeat(${rows.length}, minmax(0, 360px))` : "";
+      g.style.width = few ? "fit-content" : "";
+      g.style.maxWidth = few ? "100%" : "";
+    }
 
     $("#runNote").innerHTML = liveN
       ? `A chance is shown only for the ${plural(liveN, "ticket")} on a match being played — that is the

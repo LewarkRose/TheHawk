@@ -2832,6 +2832,41 @@
     const [lo0, hi] = STYLES[style] || STYLES.Balanced;
     const lo = Math.min(Math.max(lo0, +minLeg || 0), hi - 0.01);
     let [minPlayers, maxMatch] = FOCUS[focus] || FOCUS.Mix;
+    /* MIX MEANS A MIX, NOT "PLAYERS FIRST AND THEN WHATEVER".
+
+       `want` below read `nPlayers < minPlayers ? "player"`, so Mix's floor of
+       two bound from the SECOND leg: the favourite seeds the ticket, and then
+       the next two picks were restricted to player props whether or not a
+       better match leg existed. Every Mix build on a match therefore opened
+       with the same two props. Measured on Bayer Leverkusen v Gladbach,
+       2026-12-05, at eight different targets and leg caps: legs 2 and 3 were
+       "Afonso Moreira 1+ Shots on Target" and "Ibrahim Maza 1+ Shots on
+       Target" in all eight, and the card said so out loud on the second one
+       — "the only leg that still fitted at this point in the ticket". Two
+       legs from the SAME market, forced, before anything else was considered.
+
+       Nobody noticed because the switch removed in 8b20004 banned every prop
+       by default, so the floor was being quietly dropped to zero on almost
+       every build. Unbanning the props is what made its real shape visible.
+       Lewzu, 2026-12-05: "doesn't have to be every bet leg a player prop. Mix
+       our open markets that we have."
+
+       Two changes, both only for Mix:
+
+       1. The floor BINDS LATE. It is still two, but it only forces a pick once
+          the slots left are no more than the shortfall, so the builder spends
+          the early legs choosing the best leg of any kind and still cannot
+          finish below its floor. A ticket that reaches your price before then
+          keeps the legs that got it there, which is the point of a target.
+       2. A CEILING, which Mix never had. It had a floor on players and a
+          ceiling on match legs, so "at least 2 of 5" also permitted 5 of 5.
+          Half the ticket, rounded up.
+
+       Players and Match are untouched: Players WANTS to front-load, and its
+       floor of four against a five-leg cap binds immediately under the late
+       rule anyway. */
+    const lateFloor = focus === "Mix";
+    let maxPlayers = focus === "Mix" ? Math.max(1, Math.ceil(maxLegs / 2)) : 99;
     // Players asks for four player legs. A four-leg build that opens with a result
     // leg can never hold four, so the search found nothing, the fallback below
     // dropped the floor to zero, and "Player props" handed back a builder with no
@@ -2922,7 +2957,12 @@
       const groups = new Set(chosen.map((i) => legs[i].group)), perPlayer = {};
       for (const i of chosen) { const k = playerKey(legs[i]); if (k) perPlayer[k] = (perPlayer[k] || 0) + 1; }
       const nPlayers = Object.values(perPlayer).reduce((s, x) => s + x, 0), nMatch = chosen.length - nPlayers;
-      let want = nPlayers < minPlayers || nMatch >= maxMatch ? "player" : null;
+      // The floor first (it is the only one that can make a build invalid),
+      // then the player ceiling, then the match ceiling.
+      const room = maxLegs - chosen.length;   // slots left, this one included
+      let want = (lateFloor ? minPlayers - nPlayers >= room : nPlayers < minPlayers) ? "player"
+        : nPlayers >= maxPlayers ? "match"
+        : nMatch >= maxMatch ? "player" : null;
       if (focus === "Match") want = "match";
       let best = null, bestScore = null, bestWhy = null;
       // Each candidate is judged by the chance the WHOLE ticket lands at your price:
@@ -3075,6 +3115,11 @@
         // player leg in it, silently, with the setting still showing. If it cannot be
         // built it comes back short or empty, and the page says so.
         if (want === "player" && nMatch < maxMatch && focus === "Mix" && minPlayers > 0) { minPlayers = 0; continue; }
+        // The same mercy for the new ceiling: if the ticket is short of your
+        // price and there is no match leg left that fits, a player leg beats
+        // handing back a ticket that does not reach it. A cap on the shape is
+        // a preference; the target is what you asked for.
+        if (want === "match" && focus === "Mix" && maxPlayers < 99) { maxPlayers = 99; continue; }
         break;
       }
       chosen.push(best);

@@ -2424,6 +2424,26 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       lines.push(`<li><i>🔢</i><span>${esc(S.book)} <b>${odds(l.bookPrice)}</b> vs HAWK's fair
         ${odds(fair)} — ${off >= 0 ? `<b class="up">${off.toFixed(0)}% more</b> than it is worth, which is rare`
           : `${Math.abs(off).toFixed(0)}% less than it is worth, normal for a builder leg`}.</span></li>`);
+    } else if (l.refPrice > 1 && window.HAWK && HAWK.refOff && !HAWK.refOff(l)
+               && HAWK.propEstimate && HAWK.propEstimate(l) > 1) {
+      /* A REAL PRICE IS NOT A GUESS, AND THIS LINE USED TO CALL IT ONE.
+
+         The branch below is the only thing that ran whenever `bookPrice` was
+         missing, and `bookPrice` means 365Scores' Bet365 window — which has
+         never carried a player prop. So every Unibet-priced leg was told
+         "HAWK's 1.39 is doing the pricing and the ticket's total is partly a
+         guess", while the slip was in fact pricing it off Unibet's 1.45.
+         Found 2026-12-05 on Afonso Moreira 1+ Shots on Target, Leverkusen v
+         Gladbach, from a screenshot of this very card.
+
+         Third instance of one bug: `unpricedIds` tested `bookPrice` alone too
+         (8b20004), and `hasPrice()` in the same engine has always been
+         `bookPrice > 1 || (refPrice > 1 && !refOff(leg))`. Any new test for
+         "does this leg have a price" reads hasPrice, never bookPrice. */
+      lines.push(`<li><i>🔢</i><span>${esc(S.book)} don't publish a price for this one, so the
+        slip prices it off ${esc(l.refBook || "Unibet")}'s <b>${odds(l.refPrice)}</b>, marked up to
+        <b>${odds(HAWK.propEstimate(l))}</b> for ${esc(S.book)} — a real bookmaker's number, not
+        HAWK's ${odds(fair)}.</span></li>`);
     } else {
       lines.push(`<li><i>🔢</i><span>No ${esc(S.book)} price in the feed for this one, so HAWK's
         ${odds(fair)} is doing the pricing and the ticket's total is partly a guess.</span></li>`);

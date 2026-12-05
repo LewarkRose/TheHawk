@@ -1098,16 +1098,32 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
    `ul.sel` and not a new class: this IS the selection block, in the shape the
    thing it describes already has. */
 .tk ul.sel{list-style:none;margin:14px 0 0;padding:0}
-.tk ul.sel li{font-size:13.5px;line-height:1.5;padding:7px 0 7px 13px;position:relative;
-  border-top:1px solid var(--rule)}
+.tk ul.sel li{font-size:13.5px;line-height:1.5;padding:7px 0 7px 17px;position:relative;
+  border-top:1px solid var(--rule);transition:color .5s var(--film)}
 .tk ul.sel li:first-child{border-top:0;padding-top:0}
 .tk ul.sel li:last-child{padding-bottom:0}
-/* The marker is drawn, not a bullet glyph: a • inherits the 13.5px line and
-   sits on the text baseline, and these lines wrap. */
-.tk ul.sel li::before{content:"";position:absolute;left:0;top:.62em;
-  width:4px;height:4px;border-radius:50%;background:var(--faint)}
-.tk ul.sel li:first-child::before{top:.42em}
-.tk.live ul.sel li::before{background:var(--gold)}
+/* ONE SLOT, TWO MARKS. A leg that has landed gets the Vault receipt's glyph;
+   one that has not gets a drawn dot, because a • inherits the 13.5px line and
+   sits on the text baseline where these lines wrap. Both live in the same
+   <i>, so the label never shifts when a leg comes in.
+   NAMED tkm AND NOT m, because `.m` above is the match card and this file is
+   one flat namespace: `.m{display:block;padding:22px 20px}` applied here and
+   drew a 40x55px tick under its own label. */
+.tk ul.sel li .tkm{position:absolute;left:0;top:11px;width:12px;text-align:center;
+  font:400 11px/1 var(--mono);color:var(--faint)}
+.tk ul.sel li:first-child .tkm{top:4px}
+.tk ul.sel li .tkm:empty::before{content:"";display:block;margin:3.5px auto 0;
+  width:4px;height:4px;border-radius:50%;background:currentColor}
+.tk.live ul.sel li .tkm:empty{color:var(--gold)}
+/* landed, gone, void - the receipt's three colours, and a landed leg steps
+   forward in the text rather than announcing itself */
+.tk ul.sel li.w .tkm{color:var(--up)}
+.tk ul.sel li.w{color:var(--text)}
+.tk ul.sel li.l .tkm{color:var(--down)}
+.tk ul.sel li.l{color:var(--faint)}
+.tk ul.sel li.v .tkm{color:var(--gold)}
+/* "2 of 5 landed", on the live line where the eye already is */
+.tk .when .hit{color:var(--up);font-weight:700}
 .tk .where{margin-top:9px;font:400 10.5px/1.5 var(--mono);letter-spacing:.06em;color:var(--faint)}
 .tk .when{display:inline-flex;align-items:center;gap:7px;margin-top:14px;
   font:700 9px/1 var(--mono);letter-spacing:.17em;text-transform:uppercase;color:var(--faint)}

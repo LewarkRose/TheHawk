@@ -287,6 +287,12 @@
      today, then everything else. A live chance is asked of the engine only for
      matches actually being played — anywhere else it would be the pre-match
      number wearing a live badge. */
+  /* The Vault receipt's marks, on purpose: `LEGMARK` in vault/index.html is
+     the same table, so a leg that reads ✓ here reads ✓ on the receipt when
+     the ticket settles. "wait" and "live" get no glyph — the empty <i> draws
+     the plain dot, because a leg that has not happened yet is not news. */
+  const LEGMARK = { won: ["w", "✓"], lost: ["l", "✗"], void: ["v", "∅"] };
+
   async function paintRunning() {
     const pending = vault().filter((b) => b && b.status === "PENDING");
     const byId = new Map(S.games.map((g) => [String(g.id), g]));
@@ -312,11 +318,25 @@
     });
     rows.sort((a, b) => (b.live - a.live) || (b.today - a.today) || (a.soonest - b.soonest));
 
+    /* SUB ON PLAY ON, which this call was the only one in HAWK not to send.
+
+       `ticketLive` takes the rule per leg. live/index.html sends it, and so
+       does hawk-alerts.js in both of its settling paths — this one did not,
+       so a ticket carrying a man who had been taken off was given a different
+       chance on Today than on the Live page from the same engine, the same
+       feed and the same second. One rule, four copies, three of them right.
+       The default is ON because Bet365 applies it by default, and
+       `b.subOn !== false` is the per-bet override, exactly as written there. */
+    const subRule = (() => {
+      try { const v = localStorage.getItem("hawk.subOn"); return v === null ? true : !!JSON.parse(v); }
+      catch { return true; }
+    })();
     // live chances, one engine call per live match we actually have a bet on
     await Promise.all(rows.filter((r) => r.live).map(async (r) => {
       const g = r.gs.find((x) => band(x) === "live");
+      const subOn = subRule && r.b.subOn !== false;
       const legs = (r.b.legs || []).filter((l) => l.hawk && String(l.hawk.game) === String(g.id))
-        .flatMap((l) => l.hawk.legs || []);
+        .flatMap((l) => (l.hawk.legs || []).map((h) => ({ ...h, subOn })));
       if (!legs.length) return;
       try { r.now = await window.HAWK.ticketLive(String(g.id), legs); } catch { /* left out */ }
       r.clock = g.clock || "live";
@@ -352,11 +372,33 @@
          for the hand-logged tickets and the v1 imports that have no `hawk`
          part — those legs were joined by this app, so splitting them is
          reversing a join, not parsing prose. */
+      /* WHICH OF THEM HAVE ALREADY LANDED.
+
+         `ticketLive` has always returned a state per leg — won, lost, void,
+         wait, live — and the Live page has always drawn it. This card threw
+         all of it away and kept `now.p`, so the one number it showed was the
+         chance of the WHOLE ticket and nothing said that three of the five
+         were already in. Lewzu, 2026-12-05: "can we do a very good if one of
+         them hits".
+
+         The marks are the Vault receipt's, not the Live page's emoji: this is
+         a glance surface and ✓ ✗ ∅ are the same vocabulary the receipt for
+         this very ticket will use when it settles.
+
+         A TICK IS NOT A SETTLEMENT and nothing here writes one. A live stat
+         count is an opinion that can be revised down after the whistle — 11
+         shots on target in play, 10 official, and a real bet in this log lost
+         that had won. So the word is "landed", which is what is true now, and
+         the only thing in HAWK that may write a bet to LOST is still
+         settleLost() in hawk-alerts.js. */
+      const stateById = new Map(((r.now || {}).legs || []).map((x) => [x.id, x.state]));
       const hawkLegs = (b.legs || []).flatMap((l) => (l.hawk && l.hawk.legs) || []);
       const items = (hawkLegs.length
-        ? hawkLegs.map((h) => h.label || "")
+        ? hawkLegs.map((h) => ({ label: String(h.label || "").trim(), state: stateById.get(h.id) || null }))
         : (b.legs || []).flatMap((l) => String(l.selection || "").split(" & "))
-        ).map((x) => x.trim()).filter(Boolean);
+            .map((x) => ({ label: x.trim(), state: null }))
+        ).filter((x) => x.label);
+      const landed = items.filter((x) => x.state === "won").length;
       // EVERY fixture, not just the first. An acca spans matches and this line
       // named one of them, so a two-match ticket read as if it were on one.
       const where = [...new Set((b.legs || []).map((l) => l.fixture || "").filter(Boolean))].join(" · ");
@@ -372,13 +414,22 @@
             → ${money(b.potentialReturn)}</span>
           <span class="p${p == null ? " q" : ""}">${p == null ? "—" : pct(p)}</span></div>
         ${items.length
-          ? `<ul class="sel">${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`
+          ? `<ul class="sel">${items.map((x) => {
+              const [cls, mk] = LEGMARK[x.state] || ["", ""];
+              // tkm, not m: `.m` is the MATCH CARD in hawk.css (display:block,
+              // padding:22px 20px) and this file is one flat namespace, so a
+              // one-letter class here inherited a match card's box model and
+              // the tick rendered 40x55px under its own label. Same reason the
+              // Vault's leg mark is `.rtk` and not `.tk`.
+              return `<li${cls ? ` class="${cls}"` : ""}><i class="tkm">${mk}</i>${esc(x.label)}</li>`;
+            }).join("")}</ul>`
           : `<div class="sel">—</div>`}
         <!-- the leg count is the count of LEGS, which is what the list above
              shows. It was b.legs.length, so the five-leg builder in the
              screenshot that started this said nothing at all. -->
         <div class="where">${esc(where)}${items.length > 1 ? ` · ${plural(items.length, "leg")}` : ""}</div>
-        <div class="when"><span class="d"></span>${when}</div>
+        <div class="when"><span class="d"></span>${when}${
+          landed ? ` · <b class="hit">${landed} of ${items.length} landed</b>` : ""}</div>
         ${p == null ? "" : `<div class="bar"><i style="width:${Math.max(2, Math.round(100 * p))}%"></i></div>`}</a>`;
     }).join("");
     /* DON'T PAINT SIX COLUMNS FOR ONE TICKET.

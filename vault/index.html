@@ -125,7 +125,10 @@
         <input id="lgFix" placeholder="Start typing to find the match"
           autocomplete="off" role="combobox" aria-autocomplete="list"
           aria-expanded="false" aria-controls="lgFixList">
-        <div class="fxplist" id="lgFixList" role="listbox" hidden></div></div>
+        <div class="fxplist" id="lgFixPanel" hidden>
+          <div class="fxptabs" id="lgFixTabs"></div>
+          <div class="fxprows" id="lgFixList" role="listbox"></div>
+        </div></div>
       <div><label for="lgSel">Selection</label>
         <input id="lgSel" placeholder="Over 4.5 cards"></div>
       <div><label for="lgOdds">Price</label>
@@ -1751,11 +1754,35 @@ ${says}
      so a picked match is spelled exactly the way the builder spells it and
      its competition comes with it instead of being left blank. Loaded once,
      lazily, on the first focus: the Vault does not otherwise read any of
-     HAWK's data and should not pay for this file unless a ticket is logged. */
+     HAWK's data and should not pay for this file unless a ticket is logged.
+
+     FINISHED MATCHES COME FROM A DIFFERENT FILE, and that is why the three
+     tabs are not one list with a filter over it. fixtures.json is a FORWARD
+     window: a match drops out of it once it has been played. Measured on
+     6 Dec it held 227 fixtures, of which 10 had kicked off and NONE had a
+     result. The monthly archive keeps every match for ever but stores ids
+     only, no names. The one published file that still has the NAMES of a
+     match that has ended is graded.json's `recent` - and it carries the
+     score with it, which is the best possible label for "which of these
+     three 15:00 kick-offs did I bet on". So Finished reaches back about a
+     day and no further. That is the feed's limit, not a setting. */
+  const FX_LIVE_FOR = 150 * 60000;   // 90 + half time + stoppage + a cup's extra time
+  const FXB = [["upcoming", "Upcoming"], ["live", "Live"], ["finished", "Finished"]];
   let FX = null, fxRows = [], fxAt = -1, fxPick = null, fxOpen = false;
+  let fxBucket = "upcoming", fxChosen = false;
+  let fxCount = { upcoming: 0, live: 0, finished: 0 };
 
   const fxFold = (x) => String(x || "").normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+  const fxRow = (id, league, kickoff, home, away, score) => ({
+    id: String(id), league: league || "", kickoff: kickoff || "", score: score || "",
+    /* "vs" is in the haystack on purpose. The box holds "A vs B" the moment
+       a match is picked, and without it every word of that has to match and
+       the word "vs" never does - so reopening the picker showed nothing. It
+       also makes a name pasted off a betslip work as typed. */
+    label: `${home} vs ${away}`, find: fxFold(`${home} vs ${away} ${league}`),
+  });
 
   function fxLoad() {
     // one promise, not one fetch per keystroke
@@ -1764,14 +1791,17 @@ ${says}
         const r = await fetch(new URL("../data/fixtures.json", document.baseURI).href,
                               { cache: "no-cache" });
         const j = await r.json();
-        return Object.entries((j && j.fixtures) || {}).map(([id, f]) => ({
-          id, league: f.league || "", kickoff: f.kickoff || "",
-          label: `${f.home} vs ${f.away}`,
-          find: fxFold(`${f.home} ${f.away} ${f.league}`),
-        })).sort((a, b) => String(a.kickoff).localeCompare(String(b.kickoff)));
+        return Object.entries((j && j.fixtures) || {})
+          .map(([id, f]) => fxRow(id, f.league, f.kickoff, f.home, f.away, ""));
       } catch { return []; /* offline: the field is still a plain text box */ }
     })());
   }
+
+  /* The played ones, with the score. S.G is graded.json, which scorecard()
+     fetches when the page opens - so this costs nothing extra, and if that
+     fetch failed the Finished tab is simply short rather than broken. */
+  const fxPlayed = () => ((S.G && S.G.recent) || [])
+    .map((m) => fxRow(m.id, m.league, m.kickoff, m.home, m.away, m.score));
 
   const fxWhen = (iso) => {
     const d = new Date(iso);
@@ -1779,48 +1809,77 @@ ${says}
                                                           month: "short", hour: "2-digit", minute: "2-digit" });
   };
 
+  /* An empty list has to say WHERE the matches are, or three tabs and a blank
+     box read as a broken picker rather than an empty one. */
+  function fxNone(typed) {
+    const here = (FXB.find(([k]) => k === fxBucket) || ["", ""])[1].toLowerCase();
+    const other = FXB.filter(([k]) => k !== fxBucket && fxCount[k])
+      .map(([k, label]) => `${fxCount[k]} ${label.toLowerCase()}`).join(" \u00b7 ");
+    if (other) return `${typed ? `No ${here} match by that name` : `Nothing ${here}`}. ${other} \u2014 the other tabs.`;
+    if (typed) return "No match by that name. Type it out instead.";
+    return fxBucket === "finished"
+      ? "Finished matches reach back about a day. Past that the feed drops the names, so type it out."
+      : `Nothing ${here} in the feed. Type the match out.`;
+  }
+
   function fxDraw(typed) {
+    $("#lgFixTabs").innerHTML = FXB.map(([k, label]) =>
+      `<button type="button" data-fxb="${k}" aria-pressed="${String(k === fxBucket)}">${label}${
+        fxCount[k] ? `<i>${fxCount[k]}</i>` : ""}</button>`).join("");
     const box = $("#lgFixList");
     box.innerHTML = fxRows.length
       ? fxRows.map((f, i) => `<button type="button" class="fxpr${i === fxAt ? " on" : ""}"
           data-fx="${i}" role="option" aria-selected="${String(i === fxAt)}">${esc(f.label)}<small>${
-          esc([f.league, fxWhen(f.kickoff)].filter(Boolean).join(" \u00b7 "))}</small></button>`).join("")
-      : `<p class="fxnone">${typed
-          ? "No match in the feed by that name. Type it out instead."
-          : "Nothing in the feed to list. Type the match out."
-        } It holds the next few days only.</p>`;
+          esc([f.league, f.score, fxWhen(f.kickoff)].filter(Boolean).join(" \u00b7 "))}</small></button>`).join("")
+      : `<p class="fxnone">${fxNone(typed)}</p>`;
     const on = box.querySelector(".fxpr.on");
     if (on) on.scrollIntoView({ block: "nearest" });
   }
 
   async function fxShow() {
-    const all = await fxLoad();
+    const ahead = await fxLoad(), played = fxPlayed();
+    /* A match that has been graded is finished whatever the clock says, and
+       its row is the better one because it has the score on it - so the
+       played copy wins and the fixture copy is dropped. */
+    const done = new Set(played.map((f) => f.id));
+    const all = played.concat(ahead.filter((f) => !done.has(f.id)));
     if (!all.length) return;
+
     /* Read the box AFTER the await, never before: on the first open the fetch
        takes long enough to type two more letters into it. */
     const q = fxFold($("#lgFix").value).split(/\s+/).filter(Boolean);
-    /* Nothing typed: the next ones off, with an hour of slack because a bet
-       gets logged after the thing has kicked off at least as often as before.
-       If the whole window is in the past - the nightly build is late, or it is
-       the dead end of a season - fall back to the last ones rather than open
-       an empty box, which reads as "the picker is broken". */
-    const from = Date.now() - 3600e3;
-    let rows;
-    if (q.length) rows = all.filter((f) => q.every((w) => f.find.includes(w)));
-    else {
-      const soon = all.filter((f) => +new Date(f.kickoff) >= from);
-      rows = soon.length ? soon : all.slice(-12);
+    const hit = q.length ? all.filter((f) => q.every((w) => f.find.includes(w))) : all;
+
+    const now = Date.now(), by = { upcoming: [], live: [], finished: [] };
+    for (const f of hit) {
+      const t = +new Date(f.kickoff);
+      by[done.has(f.id) ? "finished"
+        : !Number.isFinite(t) || t > now ? "upcoming"
+        : now - t < FX_LIVE_FOR ? "live" : "finished"].push(f);
     }
-    fxRows = rows.slice(0, 12);
+    const ko = (f) => String(f.kickoff);
+    by.upcoming.sort((a, b) => ko(a).localeCompare(ko(b)));
+    by.live.sort((a, b) => ko(a).localeCompare(ko(b)));
+    // newest first: the match you have just watched is the one you are logging
+    by.finished.sort((a, b) => ko(b).localeCompare(ko(a)));
+    fxCount = { upcoming: by.upcoming.length, live: by.live.length, finished: by.finished.length };
+
+    /* Moves on its own only until the first tap. After that the tab is the
+       user's choice, and an empty list is an answer rather than a bug to
+       route around behind their back. */
+    if (!fxChosen && !by[fxBucket].length) {
+      fxBucket = FXB.map(([k]) => k).find((k) => by[k].length) || fxBucket;
+    }
+    fxRows = by[fxBucket].slice(0, 12);
     fxAt = -1; fxOpen = true;
-    $("#lgFixList").hidden = false;
+    $("#lgFixPanel").hidden = false;
     $("#lgFix").setAttribute("aria-expanded", "true");
     fxDraw(q.length > 0);
   }
 
   function fxClose() {
     fxOpen = false; fxAt = -1;
-    const box = $("#lgFixList"); if (box) box.hidden = true;
+    const box = $("#lgFixPanel"); if (box) box.hidden = true;
     const f = $("#lgFix"); if (f) f.setAttribute("aria-expanded", "false");
   }
 
@@ -1831,6 +1890,15 @@ ${says}
     $("#lgFix").value = f.label;
     fxClose();
     $("#lgSel").focus();
+  }
+
+  function fxTab(k) {
+    fxBucket = k; fxChosen = true;
+    /* Focus first, then show: the focusin handler only opens a CLOSED picker,
+       so this is one redraw rather than two, and the arrow keys go back to
+       the box instead of being left on the tab that was tapped. */
+    $("#lgFix").focus();
+    fxShow();
   }
 
   // The competition only rides along while the box still says what was picked.
@@ -1852,7 +1920,8 @@ ${says}
   }
 
   document.addEventListener("focusin", (e) => {
-    if (e.target.id === "lgFix") fxShow();
+    // only a CLOSED picker, so tapping a tab does not redraw it twice
+    if (e.target.id === "lgFix") { if (!fxOpen) fxShow(); }
     else if (fxOpen && !e.target.closest(".fxp")) fxClose();
   });
   document.addEventListener("pointerdown", (e) => {
@@ -2001,6 +2070,11 @@ ${says}
 
     const fxr = e.target.closest("#lgFixList [data-fx]");
     if (fxr) { fxTake(+fxr.dataset.fx); return; }
+    const fxb = e.target.closest("#lgFixTabs [data-fxb]");
+    if (fxb) { fxTab(fxb.dataset.fxb); return; }
+    // Escape closes the picker without moving focus, so a click back into the
+    // box fires no focusin and has to reopen it itself.
+    if (e.target.id === "lgFix" && !fxOpen) { fxShow(); return; }
 
     const qc = e.target.closest("#qckCats [data-qcat]");
     if (qc) { qCat = qc.dataset.qcat; drawChips(); return; }

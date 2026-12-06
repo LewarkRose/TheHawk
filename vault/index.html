@@ -116,8 +116,16 @@
     </div>
 
     <div class="lgf">
-      <div><label for="lgFix">Match</label>
-        <input id="lgFix" placeholder="Barcelona vs Real Madrid"></div>
+      <!-- The match is a PICKER, not just a box. Typing it by hand is the same
+           problem the chips fixed for the selection: "Barcelona vs Real Madrid"
+           today, "Barca v Real" tomorrow, and no total can add two spellings of
+           one match together. Free text still works - the feed holds about 300
+           matches and your bet may not be one of them. -->
+      <div class="fxp"><label for="lgFix">Match</label>
+        <input id="lgFix" placeholder="Start typing to find the match"
+          autocomplete="off" role="combobox" aria-autocomplete="list"
+          aria-expanded="false" aria-controls="lgFixList">
+        <div class="fxplist" id="lgFixList" role="listbox" hidden></div></div>
       <div><label for="lgSel">Selection</label>
         <input id="lgSel" placeholder="Over 4.5 cards"></div>
       <div><label for="lgOdds">Price</label>
@@ -1738,6 +1746,119 @@ ${says}
     qJoin(); drawChips();
   }
 
+  /* ------------------------------------------------------- match picker
+     The list is fixtures.json, the same file every other page prices from,
+     so a picked match is spelled exactly the way the builder spells it and
+     its competition comes with it instead of being left blank. Loaded once,
+     lazily, on the first focus: the Vault does not otherwise read any of
+     HAWK's data and should not pay for this file unless a ticket is logged. */
+  let FX = null, fxRows = [], fxAt = -1, fxPick = null, fxOpen = false;
+
+  const fxFold = (x) => String(x || "").normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+  function fxLoad() {
+    // one promise, not one fetch per keystroke
+    return FX || (FX = (async () => {
+      try {
+        const r = await fetch(new URL("../data/fixtures.json", document.baseURI).href,
+                              { cache: "no-cache" });
+        const j = await r.json();
+        return Object.entries((j && j.fixtures) || {}).map(([id, f]) => ({
+          id, league: f.league || "", kickoff: f.kickoff || "",
+          label: `${f.home} vs ${f.away}`,
+          find: fxFold(`${f.home} ${f.away} ${f.league}`),
+        })).sort((a, b) => String(a.kickoff).localeCompare(String(b.kickoff)));
+      } catch { return []; /* offline: the field is still a plain text box */ }
+    })());
+  }
+
+  const fxWhen = (iso) => {
+    const d = new Date(iso);
+    return isNaN(+d) ? "" : d.toLocaleString(undefined, { weekday: "short", day: "numeric",
+                                                          month: "short", hour: "2-digit", minute: "2-digit" });
+  };
+
+  function fxDraw(typed) {
+    const box = $("#lgFixList");
+    box.innerHTML = fxRows.length
+      ? fxRows.map((f, i) => `<button type="button" class="fxpr${i === fxAt ? " on" : ""}"
+          data-fx="${i}" role="option" aria-selected="${String(i === fxAt)}">${esc(f.label)}<small>${
+          esc([f.league, fxWhen(f.kickoff)].filter(Boolean).join(" \u00b7 "))}</small></button>`).join("")
+      : `<p class="fxnone">${typed
+          ? "No match in the feed by that name. Type it out instead."
+          : "Nothing in the feed to list. Type the match out."
+        } It holds the next few days only.</p>`;
+    const on = box.querySelector(".fxpr.on");
+    if (on) on.scrollIntoView({ block: "nearest" });
+  }
+
+  async function fxShow() {
+    const all = await fxLoad();
+    if (!all.length) return;
+    /* Read the box AFTER the await, never before: on the first open the fetch
+       takes long enough to type two more letters into it. */
+    const q = fxFold($("#lgFix").value).split(/\s+/).filter(Boolean);
+    /* Nothing typed: the next ones off, with an hour of slack because a bet
+       gets logged after the thing has kicked off at least as often as before.
+       If the whole window is in the past - the nightly build is late, or it is
+       the dead end of a season - fall back to the last ones rather than open
+       an empty box, which reads as "the picker is broken". */
+    const from = Date.now() - 3600e3;
+    let rows;
+    if (q.length) rows = all.filter((f) => q.every((w) => f.find.includes(w)));
+    else {
+      const soon = all.filter((f) => +new Date(f.kickoff) >= from);
+      rows = soon.length ? soon : all.slice(-12);
+    }
+    fxRows = rows.slice(0, 12);
+    fxAt = -1; fxOpen = true;
+    $("#lgFixList").hidden = false;
+    $("#lgFix").setAttribute("aria-expanded", "true");
+    fxDraw(q.length > 0);
+  }
+
+  function fxClose() {
+    fxOpen = false; fxAt = -1;
+    const box = $("#lgFixList"); if (box) box.hidden = true;
+    const f = $("#lgFix"); if (f) f.setAttribute("aria-expanded", "false");
+  }
+
+  function fxTake(i) {
+    const f = fxRows[i];
+    if (!f) return;
+    fxPick = f;
+    $("#lgFix").value = f.label;
+    fxClose();
+    $("#lgSel").focus();
+  }
+
+  // The competition only rides along while the box still says what was picked.
+  // Type over it by one letter and it is a hand-typed match again.
+  const fxLeague = (fix) => (fxPick && fxPick.label === fix ? fxPick.league : "");
+
+  // true when the picker used the key, so Enter-adds-the-leg stays off it
+  function fxKey(e) {
+    if (e.key === "Escape" && fxOpen) { fxClose(); return true; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!fxOpen) { fxShow(); return true; }
+      const n = fxRows.length;
+      if (n) { fxAt = e.key === "ArrowDown" ? (fxAt + 1) % n : (fxAt <= 0 ? n - 1 : fxAt - 1); fxDraw(); }
+      return true;
+    }
+    if (e.key === "Enter" && fxOpen && fxAt >= 0) { e.preventDefault(); fxTake(fxAt); return true; }
+    return false;
+  }
+
+  document.addEventListener("focusin", (e) => {
+    if (e.target.id === "lgFix") fxShow();
+    else if (fxOpen && !e.target.closest(".fxp")) fxClose();
+  });
+  document.addEventListener("pointerdown", (e) => {
+    if (fxOpen && !e.target.closest(".fxp")) fxClose();
+  });
+
   function drawLog() {
     $("#logN").textContent = legs.length
       ? `${plural(legs.length, "leg")}` : "for a bet placed outside HAWK";
@@ -1776,8 +1897,11 @@ ${says}
     S.bets.unshift({
       id: "bet_" + Date.now(),
       date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }),
+      /* league was hard-coded "" here, which filed every hand-logged ticket
+         under "Other" in the by-competition table no matter what it was on.
+         A picked match knows its competition; a typed one still does not. */
       legs: legs.map((l) => ({ fixture: l.fixture || "", selection: l.selection,
-                               odds: +(+l.odds).toFixed(2), type: "manual", league: "",
+                               odds: +(+l.odds).toFixed(2), type: "manual", league: l.league || "",
                                subSelections: [{ label: l.selection, odds: +(+l.odds).toFixed(2) }] })),
       stake, odds: +price.toFixed(2), potentialReturn: round2(stake * price),
       status: "PENDING", source: "manual",
@@ -1875,6 +1999,9 @@ ${says}
     const wk = e.target.closest("#wkTabs button[data-wk]");
     if (wk) { wkTab = wk.dataset.wk; weekly(S.G); return; }
 
+    const fxr = e.target.closest("#lgFixList [data-fx]");
+    if (fxr) { fxTake(+fxr.dataset.fx); return; }
+
     const qc = e.target.closest("#qckCats [data-qcat]");
     if (qc) { qCat = qc.dataset.qcat; drawChips(); return; }
     const qk = e.target.closest("#qckList [data-qk]");
@@ -1888,7 +2015,8 @@ ${says}
       const od = parseFloat(String($("#lgOdds").value || "").replace(",", "."));
       if (!sel) { $("#lgOut").textContent = "Name the selection first."; return; }
       if (!(od > 1)) { $("#lgOut").textContent = "That price doesn't look right."; return; }
-      legs.push({ fixture: $("#lgFix").value.trim(), selection: sel, odds: od });
+      const fix = $("#lgFix").value.trim();
+      legs.push({ fixture: fix, league: fxLeague(fix), selection: sel, odds: od });
       $("#lgSel").value = ""; $("#lgOdds").value = "";
       // the chips built that selection; it is on the ticket now, so let go of
       // them, or the next leg starts half-written with the last one's picks
@@ -1905,6 +2033,7 @@ ${says}
     if (e.target.closest("#lgSave")) { saveLog(); return; }
     if (e.target.closest("#lgClear")) {
       legs = []; $("#lgFix").value = ""; $("#lgSel").value = "";
+      fxPick = null; fxClose();
       $("#lgOdds").value = ""; $("#lgReal").value = ""; $("#lgStake").value = "";
       qPicked = []; drawChips();
       $("#lgOut").textContent = ""; drawLog(); return;
@@ -2002,10 +2131,16 @@ ${says}
 
   document.addEventListener("input", (e) => {
     if (["lgReal", "lgStake"].includes(e.target.id)) drawLog();
+    if (e.target.id === "lgFix") {
+      if (!fxPick || fxPick.label !== e.target.value.trim()) fxPick = null;
+      fxShow();
+    }
   });
   // Enter in the price box adds the leg, so a slip can be typed without reaching
   // for the mouse between every one
   document.addEventListener("keydown", (e) => {
+    // arrows, Escape and Enter-on-a-highlighted-match belong to the picker
+    if (e.target.id === "lgFix" && fxKey(e)) return;
     if (e.key === "Enter" && ["lgSel", "lgOdds", "lgFix"].includes(e.target.id)) {
       e.preventDefault();
       $("#lgAdd").click();

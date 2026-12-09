@@ -458,6 +458,31 @@
      report already uses it, so a day's figure here and a week's figure there
      are now the same arithmetic instead of two answers. */
   const whenOf = (b) => betTime(b);
+
+  /* ORDER WITHIN A NIGHT, which whenOf alone cannot give you. Every ticket on
+     the same first kickoff shares one timestamp, and that is the normal case,
+     not the edge: eight of tonight's tickets are all 20:00. A stable sort then
+     leaves them in S.bets order -- and S.bets is newest-placed FIRST, because
+     logging a ticket unshifts it and a sync re-sorts descending. So sorting
+     ASCENDING by whenOf alone runs every kickoff group BACKWARDS.
+
+     Two things read the end of that list and both were wrong:
+
+       Current streak  reads the last entry, so it reported the OLDEST ticket
+                       of the latest kickoff group. Eight tickets settle on
+                       the same 20:00 and the figure is decided by whichever
+                       one was placed FIRST -- it can read 1L on a night that
+                       went 7W. Tuesday's 17:45 four went L L W W; the list
+                       read W W L L.
+       the chart       walks the running total through each group in reverse,
+                       so "Worst drawdown" is measured on a scrambled curve.
+
+     The placement stamp in the id is the only thing that separates two
+     tickets on the same match, so it is the tie-break. It is the same stamp
+     betTime already falls back to, and it sits a median 25 minutes before
+     kickoff, so it never fights the first key. */
+  const placedOf = (b) => { const m = /^bet_(\d{12,})/.exec(b.id || ""); return m ? +m[1] : 0; };
+  const byTime = (a, b) => (whenOf(a) - whenOf(b)) || (placedOf(a) - placedOf(b));
   const dayOf = (b) => {
     const t = whenOf(b);
     if (!t) return "Undated";
@@ -496,7 +521,7 @@
     const avgOdds = f.s.reduce((a, b) => a + (+b.odds || 0), 0) / f.s.length;
 
     // worst drawdown: the biggest fall from any peak of the running total
-    const order = f.s.slice().sort((a, b) => whenOf(a) - whenOf(b));
+    const order = f.s.slice().sort(byTime);
     let run = 0, peak = 0, dd = 0;
     for (const b of order) { run += profit(b); peak = Math.max(peak, run); dd = Math.max(dd, peak - run); }
 
@@ -544,7 +569,7 @@
 
   /* -------------------------------------------------------------- chart */
   function chart(f) {
-    const order = f.s.slice().sort((a, b) => whenOf(a) - whenOf(b));
+    const order = f.s.slice().sort(byTime);
     if (order.length < 2) { $("#chartWrap").hidden = true; return; }
     let run = 0;
     const series = order.map((b) => (run += profit(b)));
@@ -653,8 +678,12 @@
     $("#filt").innerHTML = tabs.map(([k, t]) => `<button type="button" data-f="${k}"
       aria-pressed="${String(S.filter === k)}">${esc(t)}<i>${counts[k] || 0}</i></button>`).join("");
 
+    /* Newest first, by the same rule the figures use -- the day grouping
+       below only merges ADJACENT tickets with the same day label, so it needs
+       the list actually sorted by day, not merely usually in that order. */
     const list = S.bets.filter((b) => S.filter === "ALL" ? true
-      : S.filter === "ACCA" ? isAcca(b) : b.status === S.filter);
+      : S.filter === "ACCA" ? isAcca(b) : b.status === S.filter)
+      .sort((a, b) => byTime(b, a));
     $("#betsN").textContent = `${plural(list.length, "ticket")}`;
     if (!list.length) {
       $("#bets").innerHTML = `<p class="note" style="margin:22px 0 0">Nothing here.</p>`;

@@ -800,14 +800,22 @@
       </div>` : ""}
       <!-- on every ticket, settled or not: correct what it was, or take its
            legs again. Reuse only offers itself where HAWK has the legs. -->
+      <!-- ONE MODE AT A TIME. Edit used to ADD its two boxes and Save/Cancel
+           to a row that already held Edit and Reuse, which pushed the row
+           onto a second line, grew the card, and shoved every ticket below
+           it down the page the instant you clicked Edit. Swapping the row
+           keeps the card the same height, so nothing moves under the cursor. -->
       <div class="act minor">
         ${S.editing === b.id
           ? `<input id="edStake" inputmode="decimal" placeholder="stake €" value="${esc((+b.stake || 0).toFixed(2))}">
              <input id="edOdds" inputmode="decimal" placeholder="price" value="${esc((+b.odds || 0).toFixed(2))}">
              <button class="c" data-doedit="${esc(b.id)}">Save</button>
              <button data-cancel="1">Cancel</button>`
-          : `<button data-edit="${esc(b.id)}">Edit</button>`}
-        ${hawkLegs.length ? `<button data-reuse="${esc(b.id)}">Reuse</button>` : ""}
+          : S.resulting === b.id
+            ? resultMenu(b)
+            : `<button data-edit="${esc(b.id)}">Edit</button>
+               ${hawkLegs.length ? `<button data-reuse="${esc(b.id)}">Reuse</button>` : ""}
+               ${pending ? "" : `<button data-result="${esc(b.id)}">Change result</button>`}`}
       </div></div>`;
   }
 
@@ -1067,19 +1075,71 @@ ${says}
     location.href = "../acca/";
   }
 
-  /* ------------------------------------------------------------ settling */
+  /* ------------------------------------------------------------ settling
+     What this ticket has already PUT INTO the bankroll. The stake is not in
+     here: it came out when the ticket was logged and stays out whatever the
+     result turns out to be. Only the return is reversible. */
+  const credited = (b) => (b.status === "WON" ? (+b.potentialReturn || 0)
+    : b.status === "CASHED_OUT" ? (+b.cashOutAmount || 0) : 0);
+
+  /* One rule for the money: the Won/Lost/Cash out buttons on a pending
+     ticket and the Change-result menu on a settled one both land here.
+     This used to refuse anything that was not PENDING, which is why a
+     wrong settle could not be corrected at all.
+
+     RE-SETTLING TAKES THE OLD CREDIT OFF BEFORE PUTTING THE NEW ONE ON.
+     Adding the new one alone would pay a ticket twice; that exact shape of
+     bug has already credited a deleted void ticket back to this bankroll
+     once. Being a delta also makes it idempotent — settling WON twice is
+     +return then +0, not +return twice. */
   function settle(id, outcome, amount) {
     const b = S.bets.find((x) => x.id === id);
-    if (!b || b.status !== "PENDING") return;
+    if (!b) return;
+    const back = credited(b);
     b.status = outcome;
     b.settledAt = new Date().toISOString();
     b.settledBy = "you";
     delete b.needsCheck;
-    if (outcome === "WON") S.bank += (+b.potentialReturn || 0);
-    else if (outcome === "CASHED_OUT") { b.cashOutAmount = amount; S.bank += (+amount || 0); }
+    if (outcome === "CASHED_OUT") b.cashOutAmount = round2(amount);
+    else delete b.cashOutAmount;
+    S.bank = round2(S.bank - back + credited(b));
     if (!save()) return;
-    S.cashing = null;
+    S.cashing = null; S.resulting = null;
     draw();
+  }
+
+  /* CHANGING A RESULT HAWK GOT WRONG.
+     HAWK settles from a live stat count, and a count read at the final
+     whistle can still be a minute behind the official one — see the two
+     Champions League tickets of 8 Dec 2026, where 11 corners and 12 shots
+     on target were both read low and two Under legs were paid as winners.
+     Until this there was no way to correct it: Won / Lost / Cash out were
+     rendered only while a ticket was PENDING.
+
+     Every option carries what it does to the bankroll, because the whole
+     point of the menu is a correction and a correction that moves money
+     silently is how a bankroll stops matching the bookmaker. */
+  // Only the open menu: the button that opens it lives in the row above,
+  // which is what makes the three modes swap instead of stack.
+  function resultMenu(b) {
+    const now = credited(b), ret = +b.potentialReturn || 0;
+    const opt = (key, label, to) => {
+      const d = round2(to - now);
+      return `<button class="rmo${b.status === key ? " on" : ""}" data-setres="${esc(b.id)}"
+        data-to="${key}"><b>${label}</b><i>${b.status === key ? "now"
+          : !d ? "no change" : `${d > 0 ? "+" : ""}${money(d)}`}</i></button>`;
+    };
+    return `<div class="rmenu">
+      ${opt("WON", "Won", ret)}
+      ${opt("LOST", "Lost", 0)}
+      ${S.cashing === b.id
+        ? `<div class="rcash"><input id="co" inputmode="decimal" placeholder="got back €" autofocus>
+            <button class="c" data-docash="${esc(b.id)}">Confirm</button></div>`
+        : `<button class="rmo${b.status === "CASHED_OUT" ? " on" : ""}"
+            data-setres="${esc(b.id)}" data-to="CASHED_OUT"><b>Cashed out</b><i>${
+            b.status === "CASHED_OUT" ? "now" : "amount…"}</i></button>`}
+      <button class="rmo rmx" data-cancel="1"><b>Keep it as it is</b></button>
+    </div>`;
   }
 
   function draw() {
@@ -2036,7 +2096,32 @@ ${says}
     const cash = e.target.closest("[data-cash]");
     if (cash) { S.cashing = cash.dataset.cash; S.editing = null; betList(); const i = $("#co"); if (i) i.focus(); return; }
 
-    if (e.target.closest("[data-cancel]")) { S.cashing = null; S.editing = null; betList(); return; }
+    if (e.target.closest("[data-cancel]")) {
+      S.cashing = null; S.editing = null; S.resulting = null; betList(); return;
+    }
+
+    const res = e.target.closest("[data-result]");
+    if (res) {
+      S.resulting = res.dataset.result; S.cashing = null; S.editing = null; betList(); return;
+    }
+
+    const setr = e.target.closest("[data-setres]");
+    if (setr) {
+      const id = setr.dataset.setres, to = setr.dataset.to;
+      const b = S.bets.find((x) => x.id === id);
+      if (!b) return;
+      // cashed out needs a figure, so it opens the box rather than settling
+      if (to === "CASHED_OUT") { S.cashing = id; betList(); const i = $("#co"); if (i) i.focus(); return; }
+      if (b.status === to) { S.resulting = null; betList(); return; }
+      const d = round2((to === "WON" ? (+b.potentialReturn || 0) : 0) - credited(b));
+      if (!confirm(`Change this ticket from ${(STATE[b.status] || ["", b.status])[1]} to ${(STATE[to] || ["", to])[1]}?
+
+${
+        d ? `Your bankroll ${d > 0 ? "goes up" : "goes down"} by ${money(Math.abs(d))}.`
+          : "Your bankroll does not change."}`)) return;
+      settle(id, to);
+      return;
+    }
 
     const ed = e.target.closest("[data-edit]");
     if (ed) { S.editing = ed.dataset.edit; S.cashing = null; betList(); const i = $("#edStake"); if (i) i.focus(); return; }

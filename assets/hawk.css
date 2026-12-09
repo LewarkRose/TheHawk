@@ -937,6 +937,35 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 }
 /* Edit / Reuse: quieter than Won / Lost, because they are not the job */
 .rcpt .act.minor{margin-top:8px}
+/* The two edit boxes share whatever the buttons leave, instead of holding a
+   fixed 88px each and tipping the row onto a second line on a narrow card. */
+.rcpt .act.minor input{flex:1 1 56px;min-width:0;width:auto}
+.rcpt .act.minor > button{flex:0 0 auto}
+/* Change-result menu on a SETTLED ticket. Prefixed names: hawk.css is one
+   flat namespace and a bare .ro or .menu here would reach into anything
+   that ever reuses them. It drops below the row rather than floating, so
+   it cannot be clipped by the ticket list's own scrolling. */
+.rcpt .act.minor .rmenu{flex:1 0 100%;display:flex;flex-direction:column;gap:1px;
+  margin-top:9px;padding:7px;background:var(--ink);box-shadow:inset 0 0 0 1px var(--rule-2)}
+.rcpt .act.minor .rmenu button.rmo{display:flex;align-items:baseline;justify-content:space-between;
+  gap:12px;width:100%;padding:10px 12px;background:none;box-shadow:none;
+  color:var(--muted);font:400 13px/1.2 var(--sans);text-align:left}
+.rcpt .act.minor .rmenu button.rmo b{font-weight:400}
+.rcpt .act.minor .rmenu button.rmo i{font:400 10.5px/1 var(--mono);font-style:normal;
+  letter-spacing:.06em;color:var(--faint);white-space:nowrap}
+.rcpt .act.minor .rmenu button.rmo:hover{color:var(--text);background:rgba(212,169,78,.08);
+  box-shadow:inset 0 0 0 1px var(--gold);transform:none}
+.rcpt .act.minor .rmenu button.rmo:hover i{color:var(--gold-hi)}
+/* what it IS now: stated, not offered */
+.rcpt .act.minor .rmenu button.rmo.on{color:var(--text);box-shadow:inset 0 0 0 1px var(--rule)}
+.rcpt .act.minor .rmenu button.rmo.on i{color:var(--gold-hi)}
+/* rmx, not rx: .rcpt .rx is already the absolutely-positioned delete cross on
+   a receipt, and a button reusing that name took its position:absolute and
+   landed on top of the ticket's heading. Specificity does not save you -- the
+   property my rule never mentioned is the one that applied. */
+.rcpt .act.minor .rmenu button.rmx{color:var(--faint);font-size:12px}
+.rmenu .rcash{display:flex;gap:7px;align-items:center;padding:6px 6px 6px 12px}
+.rmenu .rcash input{flex:1;min-width:0}
 .rcpt .act.minor button{color:var(--faint);box-shadow:inset 0 0 0 1px var(--rule)}
 .rcpt .act.minor button:hover{color:var(--gold-hi);box-shadow:inset 0 0 0 1px var(--gold)}
 .rcpt .act input{width:88px;background:var(--ink);border:0;color:var(--text);
@@ -1123,6 +1152,18 @@ body.drawn .alerts{transform:translate3d(-400px,0,0);transition:transform .5s va
 .tk ul.sel li.l{color:var(--faint)}
 .tk ul.sel li.v .tkm{color:var(--gold)}
 /* "2 of 5 landed", on the live line where the eye already is */
+/* An acca's match heading. tkg, not gp: hawk.css is one flat namespace and a
+   two-letter class is how a leg mark once inherited the match card's padding. */
+.tk ul.sel li.tkg{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  padding:13px 0 8px;border-top:1px solid var(--rule-2);color:var(--muted);
+  font:700 9.5px/1.3 var(--mono);letter-spacing:.13em;text-transform:uppercase}
+.tk ul.sel li.tkg:first-child{padding-top:0;border-top:0}
+.tk ul.sel li.tkg b{font-weight:700;min-width:0;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.tk ul.sel li.tkg i{font-style:normal;color:var(--faint);white-space:nowrap}
+.tk.live ul.sel li.tkg i{color:var(--gold-hi)}
+/* a leg under a heading is its leg, so it does not also carry the rule above */
+.tk ul.sel li.tkg + li{border-top:0}
 .tk .when .hit{color:var(--up);font-weight:700}
 .tk .where{margin-top:9px;font:400 10.5px/1.5 var(--mono);letter-spacing:.06em;color:var(--faint)}
 .tk .when{display:inline-flex;align-items:center;gap:7px;margin-top:14px;

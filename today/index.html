@@ -392,16 +392,43 @@
          the only thing in HAWK that may write a bet to LOST is still
          settleLost() in hawk-alerts.js. */
       const stateById = new Map(((r.now || {}).legs || []).map((x) => [x.id, x.state]));
-      const hawkLegs = (b.legs || []).flatMap((l) => (l.hawk && l.hawk.legs) || []);
-      const items = (hawkLegs.length
-        ? hawkLegs.map((h) => ({ label: String(h.label || "").trim(), state: stateById.get(h.id) || null }))
-        : (b.legs || []).flatMap((l) => String(l.selection || "").split(" & "))
-            .map((x) => ({ label: x.trim(), state: null }))
-        ).filter((x) => x.label);
+      /* AN ACCA IS A SLIP OF MATCHES, so print it as one. A Vault leg IS a
+         whole match, and this used to flatten every match's selections into
+         one unbroken list with nothing saying which belonged to which — six
+         sentences in a column and a row of fixture names crammed underneath.
+         Grouped, it reads the way the slip in your hand does: the match, what
+         it is doing right now, then its legs, then the next match. */
+      const gameById = new Map(r.gs.map((g) => [String(g.id), g]));
+      const groups = (b.legs || []).map((l) => {
+        const h = l.hawk || {};
+        const sub = (h.legs || []).length
+          ? (h.legs || []).map((x) => ({ label: String(x.label || "").trim(),
+                                         state: stateById.get(x.id) || null }))
+          : String(l.selection || "").split(" & ").map((x) => ({ label: x.trim(), state: null }));
+        return { fixture: String(l.fixture || "").trim(),
+                 g: gameById.get(String(h.game)) || null,
+                 legs: sub.filter((x) => x.label) };
+      }).filter((x) => x.legs.length);
+      const items = groups.flatMap((x) => x.legs);
       const landed = items.filter((x) => x.state === "won").length;
-      // EVERY fixture, not just the first. An acca spans matches and this line
-      // named one of them, so a two-match ticket read as if it were on one.
-      const where = [...new Set((b.legs || []).map((l) => l.fixture || "").filter(Boolean))].join(" · ");
+      const acca = groups.length > 1;
+      /* Only the LIVE match's legs carry a state: ticketLive is asked about one
+         game. So a match that has not kicked off shows its clock, not a tick,
+         and nothing here pretends to know more than it does. */
+      const gWhen = (g) => {
+        if (!g) return "";
+        const [sh, sa] = g.score || [];
+        const sc = Number.isFinite(+sh) && Number.isFinite(+sa) ? `${sh}-${sa}` : "";
+        const k = band(g);
+        return k === "live" ? [sc, g.clock || "live"].filter(Boolean).join(" · ")
+          : k === "done" ? [sc, "FT"].filter(Boolean).join(" · ")
+          : hhmm(g.kickoff) || "";
+      };
+      // One match names itself; an acca counts itself, because six fixture
+      // names on one line is the thing the grouping just fixed.
+      const where = acca
+        ? `${plural(groups.length, "match")} · ${plural(items.length, "leg")}`
+        : `${(groups[0] || {}).fixture || ""}${items.length > 1 ? ` · ${plural(items.length, "leg")}` : ""}`;
       const p = r.now && Number.isFinite(r.now.p) ? r.now.p : null;
       const when = r.live ? `Live · ${esc(r.clock || "")}`
         : r.today ? `Kicks off ${esc(hhmm((r.gs[0] || {}).kickoff) || "today")}`
@@ -414,7 +441,9 @@
             → ${money(b.potentialReturn)}</span>
           <span class="p${p == null ? " q" : ""}">${p == null ? "—" : pct(p)}</span></div>
         ${items.length
-          ? `<ul class="sel">${items.map((x) => {
+          ? `<ul class="sel">${groups.map((gr) => `${acca
+              ? `<li class="tkg"><b>${esc(gr.fixture || "Match")}</b><i>${esc(gWhen(gr.g))}</i></li>`
+              : ""}${gr.legs.map((x) => {
               const [cls, mk] = LEGMARK[x.state] || ["", ""];
               // tkm, not m: `.m` is the MATCH CARD in hawk.css (display:block,
               // padding:22px 20px) and this file is one flat namespace, so a
@@ -422,12 +451,12 @@
               // the tick rendered 40x55px under its own label. Same reason the
               // Vault's leg mark is `.rtk` and not `.tk`.
               return `<li${cls ? ` class="${cls}"` : ""}><i class="tkm">${mk}</i>${esc(x.label)}</li>`;
-            }).join("")}</ul>`
+            }).join("")}`).join("")}</ul>`
           : `<div class="sel">—</div>`}
         <!-- the leg count is the count of LEGS, which is what the list above
              shows. It was b.legs.length, so the five-leg builder in the
              screenshot that started this said nothing at all. -->
-        <div class="where">${esc(where)}${items.length > 1 ? ` · ${plural(items.length, "leg")}` : ""}</div>
+        <div class="where">${esc(where)}</div>
         <div class="when"><span class="d"></span>${when}${
           landed ? ` · <b class="hit">${landed} of ${items.length} landed</b>` : ""}</div>
         ${p == null ? "" : `<div class="bar"><i style="width:${Math.max(2, Math.round(100 * p))}%"></i></div>`}</a>`;

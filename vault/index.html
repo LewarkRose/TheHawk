@@ -55,7 +55,7 @@
              the contents, which is the check that actually matters. -->
         <label title="Load a backup — it replaces what is here"><i>📂</i>Import<input
           type="file" id="bkImport2" hidden></label>
-        <button type="button" data-varchive title="Back up, then clear settled tickets older than six months"><i>🗄️</i>Archive</button>
+        <button type="button" data-varchive title="Back up, then clear settled tickets older than a cut you pick"><i>🗄️</i>Archive</button>
         <button type="button" class="ic" data-vreset title="Empty the Vault — downloads a backup first"><i>⚙️</i></button>
       </div>
       <div class="vbank">
@@ -771,8 +771,8 @@
        simply not having any. */
     const hawkLegs = (b.legs || []).flatMap((l) => (l.hawk && l.hawk.legs) || []);
     const items = hawkLegs.length
-      ? hawkLegs.map((h) => [h.label || "—", h.result || null])
-      : (b.legs || []).map((l) => [l.selection || "—", null]);
+      ? hawkLegs.map((h) => [h.label || "—", h.result || null, !!h.subOnWon])
+      : (b.legs || []).map((l) => [l.selection || "—", null, false]);
 
     /* Parse it, THEN print it. `date` is v1's own display string on tickets
        that came from there ("Oct 15, 08:58 PM") and an ISO timestamp on
@@ -795,9 +795,16 @@
       </div>
       <!-- rtk, not tk: .tk is already the ticket CARD on Today, and a leg mark
            that inherits its 14px padding is 40px wide and 73px tall. -->
-      <ul class="rlegs">${items.map(([label, res]) => {
+      <ul class="rlegs">${items.map(([label, res, sub]) => {
         const [mc, mk] = LEGMARK[res] || ["o", "·"];
-        return `<li><span class="rtk ${mc}">${mk}</span><span class="lb">${esc(label)}</span></li>`;
+        /* A tick this leg did not earn on its own. He fell short and the man
+           who replaced him cleared the line, which is only a win where
+           Bet365 runs Sub On Play On -- and it does not run it everywhere.
+           Said on the card, because the card is the thing you check. */
+        return `<li><span class="rtk ${mc}">${mk}</span><span class="lb">${esc(label)}${
+          sub ? ` <em class="son" title="He fell short himself and his replacement cleared the line.
+Bet365 pays that as a win under Sub On Play On, but not in every competition — worth checking your slip.">on the sub</em>` : ""
+        }</span></li>`;
       }).join("")}</ul>
       <div class="rsum">
         <div><span>Stake</span><span>${money(b.stake)}</span></div>
@@ -1339,6 +1346,32 @@ ${says}
 
          It still never argues with a void or a cash-out, where "what the feed
          says" and "what the book paid" are different questions. */
+      /* ONE function writes a leg's reading, because four callers do it and
+         the rule below would otherwise have four copies -- this file's own
+         history with "which day is this ticket on" is the argument.
+
+         BET365'S SUB ON PLAY ON IS NOT UNIVERSAL. HAWK's rule is on by
+         default and applies it in every competition. Bet365 does not: over
+         Lewzu's log it paid legs under the rule in La Liga, the Bundesliga,
+         the Coppa Italia and the EFL Cup, and refused one in the Copa
+         Libertadores -- checked in the account on 9 Dec 2026, which is how
+         this was found at all. 15 of 253 player legs in the log turn on it,
+         about one in seventeen, so it is not a corner case.
+
+         There is no field in the feed saying where the offer runs, so HAWK
+         cannot know and will not guess a competition list from one match.
+         What it CAN do is say which legs it leaned on the rule for, the night
+         it leans on one, instead of leaving it to be found eleven weeks later
+         by an audit. A leg you ticked off yourself is never marked: that is
+         your reading, not the rule's. */
+      const read = (h, f, opts) => {
+        const r = h.userDone ? "won" : legResult(h, f, opts);
+        if (opts.subOn && r === "won" && !h.userDone && /^p:/.test(h.id || "")
+            && legResult(h, f, { ...opts, subOn: false }) === "lost") h.subOnWon = true;
+        else delete h.subOnWon;
+        return r;
+      };
+
       const needsFT = (b, l) => !b.ftChecked
         && (b.status === "WON" || b.status === "LOST") && due(l) && recent(l);
 
@@ -1371,7 +1404,7 @@ ${says}
           l.hawk.score = l.hawk.score || `${f.ft[0]}-${f.ft[1]}`;
           const opts = settleOpts(b);
           for (const h of l.hawk.legs || [])
-            if (!h.result) h.result = h.userDone ? "won" : legResult(h, f, opts);
+            if (!h.result) h.result = read(h, f, opts);
         }
         l.hawk.marked = true;
       }
@@ -1391,7 +1424,7 @@ ${says}
         let anyLost = false, allRead = true, culprit = "";
         ls.forEach((l, i) => {
           for (const h of l.hawk.legs || []) {
-            const r = h.userDone ? "won" : legResult(h, fs[i], opts);
+            const r = read(h, fs[i], opts);
             /* THE TICKS ARE THE STORED READING, and they were left alone the
                first time round — so a ticket the feed now says lost still
                showed three green ticks, with only a line of prose underneath
@@ -1440,7 +1473,7 @@ ${says}
         ls.forEach((l, i) => {
           l.hawk.score = `${fs[i].ft[0]}-${fs[i].ft[1]}`;
           for (const h of l.hawk.legs || []) {
-            h.result = h.userDone ? "won" : legResult(h, fs[i], opts);
+            h.result = read(h, fs[i], opts);
             if (h.result === "lost") anyLost = true;
             else if (h.result !== "won") allWon = false;
             if (h.label === b.lostEarly && h.result === "won") killerWon = true;
@@ -1478,7 +1511,7 @@ ${says}
           l.hawk.score = `${f.ft[0]}-${f.ft[1]}`;
           // a leg you ticked off yourself during the match counts as won
           for (const h of l.hawk.legs)
-            h.result = h.userDone ? "won" : legResult(h, f, opts);
+            h.result = read(h, f, opts);
           const rs = l.hawk.legs.map((h) => h.result);
           if (rs.includes("lost")) anyLost = true;
           else if (!rs.every((r) => r === "won")) {
@@ -1524,6 +1557,16 @@ ${says}
         disputed.length === 1 ? "s" : ""} with the feed</b> — re-read now the match is over and
         the result looks wrong. Nothing was changed and no money moved: each one says what it
         looks like, and Change result is yours to press.`);
+      /* Tickets that are only winners because of Sub On Play On. Said on the
+         night, naming the match, because the one thing that settles whether
+         the rule ran in that competition is your own Bet365 history -- and
+         that is easy to check this week and archaeology in three months. */
+      const onSub = done.filter((b) => b.status === "WON" && (b.legs || [])
+        .some((l) => ((l.hawk || {}).legs || []).some((h) => h.subOnWon)));
+      if (onSub.length) bits.push(`<b>${plural(onSub.length, "ticket")} won on a substitute</b>
+        — ${onSub.map((b) => esc((b.legs || []).map((l) => l.fixture).filter(Boolean)[0] || "a match")).join(", ")}.
+        The named player fell short and his replacement cleared the line, which Bet365 pays under
+        Sub On Play On — but not in every competition. Worth checking against your slip.`);
       if (checks) bits.push(`${plural(checks, "ticket")} need${checks === 1 ? "s" : ""} a look — the feed couldn't answer a leg.`);
       if (waiting) bits.push(`${plural(waiting, "ticket")} still waiting on ${waiting === 1 ? "its match" : "their matches"}.`);
       if (bits.length || loud) say(out, `Results checked at ${at}. ${bits.join(" ") || "Nothing to settle."}`);

@@ -710,6 +710,18 @@
       ${t.settled ? `<span class="pl ${t.pl > 0 ? "up" : t.pl < 0 ? "dn" : ""}">${
         t.pl > 0 ? "+" : ""}${money(t.pl)}</span>` : `<span class="pl q">—</span>`}`;
 
+    /* THE FOLDS HAVE TO SURVIVE A RE-RENDER, and this is why the page looked
+       like it closed itself. Every button on a ticket calls betList(), which
+       rebuilds #bets whole — so every <details> was re-created at its DEFAULT,
+       and a day's default is CLOSED unless it holds a running ticket. Press
+       Change result on Tuesday's ticket and Tuesday folded shut mid-click,
+       taking the ticket and the menu you had just opened with it.
+       Read what is open off the DOM first, put it back after. A fold the page
+       has not drawn yet falls through to its default. */
+    const wasOpen = new Map([...$("#bets").querySelectorAll("details[data-k]")]
+      .map((d) => [d.dataset.k, d.open]));
+    const foldOpen = (k, dflt) => (wasOpen.has(k) ? wasOpen.get(k) : dflt);
+
     let out = "";
     for (const wk of weeks) {
       const all = wk.days.flatMap((g) => g.bets);
@@ -717,7 +729,9 @@
       const sun = new Date(wk.mon); sun.setDate(sun.getDate() + 6);
       const title = wk.key === thisMon ? "This week"
         : `${dfmt(wk.mon)} – ${dfmt(sun)}`;
-      out += `<details class="weekg"${wk.key === thisMon || t.openN ? " open" : ""}>
+      const wk_k = `w:${wk.key}`;
+      out += `<details class="weekg" data-k="${esc(wk_k)}"${
+        foldOpen(wk_k, wk.key === thisMon || !!t.openN) ? " open" : ""}>
         <summary><div class="day wk"><h4>${esc(title)}</h4>
           <span class="dn">${plural(wk.days.length, "day")}</span>
           ${figures(t, all.length)}</div></summary>
@@ -725,7 +739,9 @@
 
       for (const grp of wk.days) {
         const dt = tally(grp.bets);
-        out += `<details class="dayg"${dt.openN ? " open" : ""}>
+        const d_k = `d:${grp.d}`;
+        out += `<details class="dayg" data-k="${esc(d_k)}"${
+          foldOpen(d_k, !!dt.openN) ? " open" : ""}>
           <summary><div class="day"><h4>${esc(grp.d)}</h4>
             ${figures(dt, grp.bets.length)}</div></summary>
           <div class="dayb">`;
@@ -1350,6 +1366,7 @@ ${says}
          whole ticket is left alone, because "I could not read leg 3" is not
          evidence that legs 1 and 2 were judged wrongly. */
       const disputed = [];
+      let reread = 0;
       for (const b of S.bets) {
         const ls = (b.legs || []).filter((l) => l && l.hawk && needsFT(b, l));
         if (!ls.length || ls.length !== (b.legs || []).length) continue;
@@ -1360,10 +1377,19 @@ ${says}
         ls.forEach((l, i) => {
           for (const h of l.hawk.legs || []) {
             const r = h.userDone ? "won" : legResult(h, fs[i], opts);
+            /* THE TICKS ARE THE STORED READING, and they were left alone the
+               first time round — so a ticket the feed now says lost still
+               showed three green ticks, with only a line of prose underneath
+               saying otherwise. The marks are the one thing on the card that
+               claims to be what happened, so they are corrected to the
+               full-time reading. That is a reading, not a settlement: the
+               status and the money are still left exactly where they are. */
+            if (r === "won" || r === "lost") h.result = r;
             if (r === "lost") { anyLost = true; if (!culprit) culprit = h.label || ""; }
             else if (r !== "won") allRead = false;
           }
         });
+        reread++;
         b.ftChecked = true;
         if (!allRead) continue;
         const should = anyLost ? "LOST" : "WON";
@@ -1472,6 +1498,12 @@ ${says}
       if (repaired.length) bits.push(`<b>Put right: ${plural(repaired.length, "ticket")}</b> — settled as lost during
         the match, won at full time once the figures were final. ${money(repaired.reduce(
         (s, b) => s + (+b.potentialReturn || 0), 0))} back in.`);
+      /* Said even when it finds nothing, because "it found nothing" and "it
+         never ran" look identical from the outside, and the second one is a
+         bug you want reported rather than shrugged at. */
+      if (reread) bits.push(disputed.length
+        ? `<b>Re-read ${plural(reread, "settled ticket")}.</b>`
+        : `Re-read ${plural(reread, "settled ticket")} — all still agree with the feed.`);
       if (disputed.length) bits.push(`<b>${plural(disputed.length, "ticket")} disagree${
         disputed.length === 1 ? "s" : ""} with the feed</b> — re-read now the match is over and
         the result looks wrong. Nothing was changed and no money moved: each one says what it

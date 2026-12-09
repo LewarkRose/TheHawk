@@ -2354,28 +2354,66 @@ ${
        A Vault is localStorage, localStorage is finite, and a few hundred
        settled tickets with their legs is real weight. It backs up FIRST,
        every time and without asking, because the alternative is a button
-       that deletes your history if you misread the dialog. */
+       that deletes your history if you misread the dialog.
+
+       IT COULD NEVER FIRE. The cut was hard-coded at six months and the log
+       opens on 5 Sept 2026, so asked on 9 Dec this button's only possible
+       answer was "nothing to archive" -- and that holds for any log younger
+       than half a year, which is every log this Vault has ever had. The cut
+       is now yours to pick, with the counts shown before you choose.
+
+       AND IT HANDED THE TICKETS BACK. `SY().removedBets` is the GETTER for
+       the forget-list (`() => new Set(load(...))`); the setter is
+       `forgetBet(id)`, one id at a time. Calling the getter with an array
+       returns a Set and forgets nothing -- so the next sync from the other
+       device re-added every archived ticket AND re-applied its stake and
+       payout to the balance, because applySyncData does
+       `now += -stake + payout(...)` for each one it adds. hawk-sync.js wrote
+       that list for precisely this case and says so in its own comment; the
+       one caller it was waiting for was wired to the wrong half of the API.
+       Same shape as setTrust having no caller. */
     if (e.target.closest("[data-varchive]")) {
-      const cut = new Date(); cut.setMonth(cut.getMonth() - 6);
-      const old = S.bets.filter((b) => b && b.status && b.status !== "PENDING"
-        && whenOf(b) && whenOf(b) < cut.getTime());
-      if (!old.length) {
-        $("#lgOut").textContent = "";
-        alert("Nothing to archive — no settled tickets older than six months.");
-        return;
-      }
+      const dated = S.bets.filter((b) => b && b.status && b.status !== "PENDING" && whenOf(b));
+      if (!dated.length) { alert("Nothing to archive — no settled tickets yet."); return; }
+      const span = Math.max(1, Math.round((Date.now() - Math.min(...dated.map(whenOf))) / 2592000000));
+      const olderThan = (m) => {
+        const c = new Date(); c.setMonth(c.getMonth() - m);
+        return dated.filter((b) => whenOf(b) < c.getTime());
+      };
+      const menu = [12, 6, 3, 2, 1].filter((m) => m < span)
+        .map((m) => `   ${m} → archives ${olderThan(m).length}`).join("\n");
+      const typed = prompt(`Archive settled tickets older than how many months?\n\n`
+        + `Your log goes back about ${plural(span, "month")} — ${plural(dated.length, "settled ticket")}.\n`
+        + (menu || "   nothing is a full month old yet") + `\n\n`
+        + `Everything on this page — return, streak, drawdown, the record — is`
+        + ` only ever over the tickets still in the Vault, so this shortens the`
+        + ` history you read. The backup keeps them; no page reads a backup.`, "6");
+      if (typed === null) return;
+      const months = Math.round(+typed);
+      if (!(months >= 1 && months <= 120)) { alert("Give a whole number of months, 1 or more."); return; }
+      const old = olderThan(months);
+      if (!old.length) { alert(`Nothing to archive — no settled tickets older than ${plural(months, "month")}.`); return; }
+      const left = S.bets.length - old.length;
       const kb = Math.round(JSON.stringify(old).length / 1024);
       exportBackup();
       if (!confirm(`A backup has just downloaded.\n\nArchive ${plural(old.length, "settled ticket")}`
-        + ` older than six months — about ${kb} KB?\n\n`
-        + `${S.bets.length - old.length} would be left in the Vault. Your bankroll does not change:`
-        + ` these are settled, so their money is already in it.`)) return;
+        + ` older than ${plural(months, "month")} — about ${kb} KB?\n\n`
+        + `${left} would be left in the Vault. Your bankroll does not change:`
+        + ` these are settled, so their money is already in it — but every figure`
+        + ` on this page will then be over those ${left}.`)) return;
       const gone = new Set(old.map((b) => b.id));
       S.bets = S.bets.filter((b) => !gone.has(b.id));
-      // a sync must not hand them back — the same list that carries a deletion
-      if (SY() && SY().removedBets) { try { SY().removedBets(old.map((b) => b.id)); } catch { /* older sync */ } }
+      // a sync must not hand them back — and if it does, it brings their money too
+      const sy = SY();
+      let forgot = 0;
+      if (sy && sy.forgetBet) for (const id of gone) { try { if (sy.forgetBet(id)) forgot++; } catch { /* older sync */ } }
       save(); draw(); drawLog();
       alert(`Archived ${plural(old.length, "ticket")}. ${plural(S.bets.length, "ticket")} left.\n\n`
+        + (forgot === gone.size
+            ? "A sync from your other device will not put them back.\n\n"
+            : "This copy of hawk-sync.js cannot be told to forget them, so a sync from"
+              + " your other device may add them back — and their stakes and payouts with"
+              + " them. Check before you sync.\n\n")
         + "Keep the backup that just downloaded — it is the only copy of the archived ones.");
       return;
     }

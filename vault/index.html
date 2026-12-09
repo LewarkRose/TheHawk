@@ -1319,12 +1319,27 @@ ${says}
          Both missed by exactly one, both were paid, and nothing in HAWK ever
          looked at them again.
 
-         So every ticket HAWK settled itself is re-graded once, a fortnight
-         after the fact, against whatever the feed says now. It NEVER changes a
-         status or moves a cent -- it writes needsCheck and leaves the decision
-         with you, because a second reading is still a reading and the one
-         thing worse than a wrong settle is an automatic wrong correction. */
-      const needsFT = (b, l) => b.settledBy === "HAWK" && !b.ftChecked
+         So every settled ticket is re-graded once, a fortnight after the fact,
+         against whatever the feed says now. It NEVER changes a status or moves
+         a cent -- it writes needsCheck and leaves the decision with you,
+         because a second reading is still a reading and the one thing worse
+         than a wrong settle is an automatic wrong correction.
+
+         THIS ASKED FOR `settledBy === "HAWK"` AND SKIPPED YOUR OWN. Exactly
+         the wrong way round: a ticket you marked by hand was marked at the
+         whistle, from the screen, with no feed involved -- the most likely
+         kind to be wrong, and the only kind nothing re-read. A full audit of
+         all 724 settled tickets against 365Scores on 9 Dec 2026 found two
+         wrong, and the one HAWK could never have caught was yours:
+         Fiorentina 1-1 Napoli on 20 Sep, marked LOST twelve minutes after
+         full time, with all three legs won and the corners finishing on 9
+         against a line of 9.5. Worth 8.25 and sat in the log for eleven weeks.
+         (The other was HAWK's own and is in the same class: a player leg it
+         called lost that Sub On Play On wins.)
+
+         It still never argues with a void or a cash-out, where "what the feed
+         says" and "what the book paid" are different questions. */
+      const needsFT = (b, l) => !b.ftChecked
         && (b.status === "WON" || b.status === "LOST") && due(l) && recent(l);
 
       // 1. the slow part: read every match that might have finished
@@ -1394,9 +1409,10 @@ ${says}
         if (!allRead) continue;
         const should = anyLost ? "LOST" : "WON";
         if (should === b.status) continue;
+        const who = b.settledBy === "HAWK" ? "HAWK settled this" : "This was settled";
         b.needsCheck = should === "LOST"
           ? `Re-read after the match: ${culprit || "a leg"} did not land, so this looks LOST, `
-            + `not won. HAWK settled it on a live count that was still catching up. `
+            + `not won. ${who} on a count that had not finished catching up. `
             + `Change result below if you agree.`
           : `Re-read after the match: every leg landed, so this looks WON, not lost. `
             + `Change result below if you agree.`;
@@ -1520,10 +1536,29 @@ ${says}
      settled. Exactly one ticket in the log falls in different weeks under the
      two rules — Bahia v Flamengo, settled a week after it was played — and it
      was enough to flip a week's sign between this block and the rows below it
-     on the same page. Lewzu chose match day on 2026-10-22. */
+     on the same page. Lewzu chose match day on 2026-10-22.
+
+     WHICH kickoff, for a ticket with eighteen of them. This took the LAST one,
+     which dates a ticket by the match it would have finished on -- a date that
+     can be in the future while the ticket is already dead. Two tickets in 809
+     span two nights, both of them eighteen-leg accas, and one of them caused
+     three separate reports:
+
+       * the receipt for an 8 Dec acca printed WED 9 DEC, because its last leg
+         was a Wednesday match, and filed itself in Wednesday's day row;
+       * "Current streak" read 1L on a night that went 2W, because that dead
+         Tuesday ticket sorted AFTER Wednesday's two winners;
+       * and it is the same complaint as "why is it dated wrong?", which the
+         9 Dec fix only half answered -- settledAt was a second cause, not this.
+
+     The FIRST kickoff is the night the ticket went live. It cannot move when a
+     result is corrected, it is never in the future, and it is what Lewzu did:
+     the placement stamp in the id sits a median 25 minutes BEFORE the first
+     kickoff across all 807 single-night tickets, so for those two rules agree
+     and only the strays change. */
   function betTime(b) {
     const kos = (b.legs || []).map((l) => l.hawk && Date.parse(l.hawk.kickoff)).filter(Boolean);
-    if (kos.length) return Math.max(...kos);
+    if (kos.length) return Math.min(...kos);
     const placed = /^bet_(\d{12,})/.exec(b.id || "");
     if (placed) return +placed[1];
     return Date.parse(b.settledAt || "") || 0;

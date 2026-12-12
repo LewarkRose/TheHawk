@@ -3644,3 +3644,31 @@ a.btr:hover{background:rgba(242,242,242,.04)}
 .slip .say .askfix:hover,.slip .say .askfix:focus-visible{color:var(--gold-hi);outline:0;
   box-shadow:0 2px 0 -1px var(--gold)}
 .slip .say .fixwhy{display:block;margin-top:10px;font:400 10.5px/1.6 var(--mono);color:var(--faint)}
+
+/* ---- correcting a leg mark on a settled ticket ----------------------------
+   The mark is a <button> now, so the button chrome has to come off before it
+   sits back on the 11px grid the spans used. The menu is a row OF the same
+   <ul>, not a block after it: anything outside .rlegs pushed the summary down
+   and moved every ticket below the one you were reading.
+
+   .lmi, not .m, for the tick inside a menu button. `.m` is already a global in
+   this file -- display:block with 22px of padding, from the match cards -- and
+   a 10px button that inherits it is 40px tall and full width. Third time this
+   namespace has caught something; the bare names are the hazard, not the
+   specificity. */
+.rcpt .rlegs button.rtk{appearance:none;-webkit-appearance:none;border:0;background:none;
+  padding:0;margin:0;font:inherit;cursor:pointer;transition:opacity .25s var(--film)}
+.rcpt .rlegs button.rtk:hover,.rcpt .rlegs button.rtk:focus-visible{opacity:.6;outline:0}
+/* a thin rule under a mark you set yourself, so the card never passes your
+   reading off as the feed's */
+.rcpt .rlegs .rtk.my{box-shadow:0 2px 0 -1px currentColor}
+.rcpt .rlegs li.lmk{display:block;padding:5px 0 12px 21px}
+.rcpt .rlegs li.lmk .lmr{display:flex;flex-wrap:wrap;gap:6px}
+.rcpt .rlegs li.lmk button{appearance:none;-webkit-appearance:none;cursor:pointer;border:0;
+  border-radius:2px;background:rgba(255,255,255,.04);color:var(--faint);padding:6px 10px;
+  font:400 10.5px/1 var(--mono);transition:color .25s var(--film),background .25s var(--film)}
+.rcpt .rlegs li.lmk button:hover,.rcpt .rlegs li.lmk button:focus-visible{
+  color:var(--text);background:rgba(212,169,78,.1);outline:0}
+.rcpt .rlegs li.lmk button.on{color:var(--text);box-shadow:inset 0 0 0 1px var(--rule)}
+.rcpt .rlegs li.lmk button .lmi{margin-right:7px;color:var(--gold)}
+.rcpt .rlegs li.lmk p{margin:10px 0 0;max-width:48ch;font:400 10.5px/1.6 var(--mono);color:var(--faint)}

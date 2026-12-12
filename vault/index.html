@@ -406,7 +406,7 @@
   // a typed number, accepting the comma a European keyboard gives you
   const num = (s) => parseFloat(String(s == null ? "" : s).replace(",", "."));
 
-  const S = { bets: [], bank: 0, filter: "ALL", cashing: null, editing: null };
+  const S = { bets: [], bank: 0, filter: "ALL", cashing: null, editing: null, marking: null };
 
   /* ------------------------------------------------------------- storage */
   function load() {
@@ -800,8 +800,8 @@
        simply not having any. */
     const hawkLegs = (b.legs || []).flatMap((l) => (l.hawk && l.hawk.legs) || []);
     const items = hawkLegs.length
-      ? hawkLegs.map((h) => [h.label || "—", h.result || null, !!h.subOnWon])
-      : (b.legs || []).map((l) => [l.selection || "—", null, false]);
+      ? hawkLegs.map((h) => [h.label || "—", h.result || null, !!h.subOnWon, h])
+      : (b.legs || []).map((l) => [l.selection || "—", null, false, null]);
 
     /* Parse it, THEN print it. `date` is v1's own display string on tickets
        that came from there ("Oct 15, 08:58 PM") and an ISO timestamp on
@@ -824,16 +824,33 @@
       </div>
       <!-- rtk, not tk: .tk is already the ticket CARD on Today, and a leg mark
            that inherits its 14px padding is 40px wide and 73px tall. -->
-      <ul class="rlegs">${items.map(([label, res, sub]) => {
+      <ul class="rlegs">${items.map(([label, res, sub, h], i) => {
         const [mc, mk] = LEGMARK[res] || ["o", "·"];
         /* A tick this leg did not earn on its own. He fell short and the man
            who replaced him cleared the line, which is only a win where
            Bet365 runs Sub On Play On -- and it does not run it everywhere.
            Said on the card, because the card is the thing you check. */
-        return `<li><span class="rtk ${mc}">${mk}</span><span class="lb">${esc(label)}${
-          sub ? ` <em class="son" title="He fell short himself and his replacement cleared the line.
-Bet365 pays that as a win under Sub On Play On, but not in every competition — worth checking your slip.">on the sub</em>` : ""
-        }</span></li>`;
+        const sb = sub ? ` <em class="son" title="He fell short himself and his replacement cleared the line.
+Bet365 pays that as a win under Sub On Play On, but not in every competition — worth checking your slip.">on the sub</em>` : "";
+        /* A MARK IS A READING, AND A READING CAN BE WRONG. The feed can hand
+           back a score that has not caught up yet, and once a ticket is
+           ftChecked the re-read at step 2 never runs again -- so a leg graded
+           against a half-published score keeps its cross for good. Fulham
+           0-2 Brentford on 12 Dec 2026 is the case this was built for: the
+           away side scored twice and "Brentford Over 0.5 Goals" still showed
+           a cross, because the full-time stage was still publishing -1.
+
+           Only on settled tickets, and only where HAWK has legs of its own: a
+           hand-typed ticket is one line with no mark to argue with. */
+        const tag = `${b.id}|${i}`;
+        const mine = !!(h && h.userResult);
+        const cell = (pending || !h)
+          ? `<span class="rtk ${mc}">${mk}</span>`
+          : `<button type="button" class="rtk ${mc}${mine ? " my" : ""}" data-mark="${esc(tag)}"
+              title="${mine ? "You set this mark yourself. Tap it to change it, or to put the feed’s reading back."
+                : "This is what the feed read. Tap it if the feed got this leg wrong."}">${mk}</button>`;
+        return `<li>${cell}<span class="lb">${esc(label)}${sb}</span></li>${
+          S.marking === tag ? legMarkMenu(tag, res, mine) : ""}`;
       }).join("")}</ul>
       <div class="rsum">
         <div><span>Stake</span><span>${money(b.stake)}</span></div>
@@ -1179,6 +1196,43 @@ ${says}
      silently is how a bankroll stops matching the bookmaker. */
   // Only the open menu: the button that opens it lives in the row above,
   // which is what makes the three modes swap instead of stack.
+  /* Four buttons and a caution, and the caution is the point. These marks are
+     not decoration: the accuracy table further down this page counts every leg
+     that reads won or lost, so a cross turned into a tick moves the figure
+     HAWK uses to tell you how well calibrated it is. Correcting a leg the feed
+     got wrong makes that figure righter. Marking a loser as a winner makes it
+     a lie you told yourself, and HAWK has no way to know which you did.
+
+     The money is untouched either way. This is the reading; Change result is
+     the settlement, and it is still the only thing that moves your bankroll. */
+  function legMarkMenu(tag, res, mine) {
+    const opt = (to, label, mark) => `<button type="button" data-setmark="${esc(tag)}" data-to="${to}"
+      class="${(to ? (mine && res === to) : !mine) ? "on" : ""}"><span class="lmi">${mark}</span>${label}</button>`;
+    return `<li class="lmk"><div class="lmr">${opt("won", "Won", "✓")}${opt("lost", "Lost", "✗")}${
+      opt("void", "Void", "∅")}${opt("", "What the feed says", "·")}</div>
+      <p>Changes the mark, not the money — Change result is still the button for that. The accuracy
+      table below counts these marks, so correct what you checked and nothing else.</p></li>`;
+  }
+
+  function setLegMark(tag, to) {
+    const cut = tag.lastIndexOf("|");
+    const b = S.bets.find((x) => x.id === tag.slice(0, cut));
+    if (!b) return;
+    const h = (b.legs || []).flatMap((l) => (l.hawk && l.hawk.legs) || [])[+tag.slice(cut + 1)];
+    if (!h) return;
+    if (to) {
+      /* Keep what the feed said before overwriting it, or "What the feed says"
+         has nothing to go back to and the correction is one-way. */
+      if (!("fedResult" in h)) h.fedResult = h.result || null;
+      h.result = to; h.userResult = to;
+    } else {
+      h.result = h.fedResult || null;
+      delete h.userResult; delete h.fedResult;
+    }
+    S.marking = null;
+    save(); draw();
+  }
+
   function resultMenu(b) {
     const now = credited(b), ret = +b.potentialReturn || 0;
     const opt = (key, label, to) => {
@@ -1394,6 +1448,10 @@ ${says}
          by an audit. A leg you ticked off yourself is never marked: that is
          your reading, not the rule's. */
       const read = (h, f, opts) => {
+        /* You looked at the match and said what happened. Nothing below gets to
+           argue with that -- not the first reading, not the fortnight-later
+           re-read, not the early-settle repair, all three of which call this. */
+        if (h.userResult) return h.userResult;
         const r = h.userDone ? "won" : legResult(h, f, opts);
         if (opts.subOn && r === "won" && !h.userDone && /^p:/.test(h.id || "")
             && legResult(h, f, { ...opts, subOn: false }) === "lost") h.subOnWon = true;
@@ -2299,12 +2357,21 @@ ${says}
     if (cash) { S.cashing = cash.dataset.cash; S.editing = null; betList(); const i = $("#co"); if (i) i.focus(); return; }
 
     if (e.target.closest("[data-cancel]")) {
+      S.cashing = null; S.editing = null; S.resulting = null; S.marking = null; betList(); return;
+    }
+
+    const mrk = e.target.closest("[data-mark]");
+    if (mrk) {
+      S.marking = S.marking === mrk.dataset.mark ? null : mrk.dataset.mark;
       S.cashing = null; S.editing = null; S.resulting = null; betList(); return;
     }
 
+    const setm = e.target.closest("[data-setmark]");
+    if (setm) { setLegMark(setm.dataset.setmark, setm.dataset.to); return; }
+
     const res = e.target.closest("[data-result]");
     if (res) {
-      S.resulting = res.dataset.result; S.cashing = null; S.editing = null; betList(); return;
+      S.resulting = res.dataset.result; S.cashing = null; S.editing = null; S.marking = null; betList(); return;
     }
 
     const setr = e.target.closest("[data-setres]");

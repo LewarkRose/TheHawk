@@ -3615,3 +3615,22 @@ a.btr:hover{background:rgba(242,242,242,.04)}
   letter-spacing:.08em;text-transform:uppercase;color:var(--gold);
   padding:3px 5px;margin-left:2px;vertical-align:1px;cursor:help;
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold) 34%,transparent)}
+
+/* The ⇄ on a slip row, beside the 📌 and the ×. Same quiet-until-you-look
+   weight as the pin, because it is the same kind of control in the same
+   place: three marks in a row all shouting would make the row a toolbar.
+
+   NOT `.sw`, which this file already spends on the settings switch row at
+   line 1416 -- `display:flex;margin-top:22px` would have landed on a span
+   inside a grid cell. A scoped selector does not save you from a name that
+   is already taken; it only decides which of the two wins each property. */
+.slip .row .rsw{display:inline-block;cursor:pointer;padding:6px 4px;margin:-6px 0 -6px 6px;
+  font:400 12px/1 var(--mono);color:var(--faint);opacity:.45;
+  transition:color .25s var(--film),opacity .25s var(--film)}
+.slip .row:hover .rsw{opacity:.8}
+.slip .row .rsw:hover,.slip .row .rsw:focus-visible{opacity:1;color:var(--gold);outline:0}
+/* the "let HAWK change a leg" line: the button, then what it ranks on. The
+   caveat sits beside the button rather than under the ticket because it is
+   the whole reason to doubt the answer. */
+.slip .swapbar{margin-top:18px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.slip .swapbar span{flex:1 1 200px;font:400 10.5px/1.6 var(--mono);color:var(--faint)}

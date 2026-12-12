@@ -406,6 +406,8 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
   const money = (n) => `${n < 0 ? "−" : ""}€${Math.abs(+n || 0).toFixed(2)}`;
 
   const S = { league: "", id: "", m: null, slip: [], cat: "All", book: "Bet365", ask: "",
+              // the legs the typed price was typed FOR -- see slip()
+              askFor: "",
               // remembered, because you stake roughly the same thing every time
               stake: (() => { try { return localStorage.getItem("hawk.lastStake") || ""; } catch { return ""; } })() };
 
@@ -637,6 +639,21 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
     const byId = new Map((m.legs || []).map((l) => [l.id, l]));
     const picked = S.slip.map((id) => byId.get(id)).filter(Boolean);
 
+    /* THE PRICE BELONGS TO THE LEGS IT WAS TYPED FOR, and until now it
+       outlived them. Type 2.15 for three legs, add a fourth or drop one, and
+       the box kept 2.15: the verdict then read a price Bet365 never offered
+       for that combination, and "Send to the Vault" would have LOGGED it --
+       the same poisoning of every CLV and return figure that toVault's own
+       comment exists to prevent, arriving by a different door.
+
+       Keyed on the leg SET, not on a change count, so putting a leg back
+       leaves your price alone: the same three legs in any order is the same
+       slip, and Bet365's offer for it has not moved. */
+    const key = S.slip.slice().sort().join("|");
+    const lost = S.ask && S.askFor && S.askFor !== key ? S.ask : "";
+    if (lost) S.ask = "";
+    S.askFor = key;
+
     let out = null;
     try { out = window.HAWK.evaluate({ id: String(S.id), legs: S.slip }); } catch { /* shown below */ }
     const fair = out && out.fair, p = out && out.p;
@@ -647,12 +664,17 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
         data-keep="${esc(l.id)}" role="button" tabindex="0"
         title="${abKept.includes(l.id) ? "Pinned: a build keeps this leg. Tap to unpin."
                                        : "Pin it: build again and HAWK keeps this leg and fits the rest around it."}"
-        >📌</span><span class="x" data-drop="${esc(l.id)}" title="Remove">×</span></div></div>`).join("");
+        >📌</span><span class="rsw" data-swap="${esc(l.id)}" role="button" tabindex="0"
+        title="Replace this leg. HAWK keeps the others exactly as they are and finds a different leg that fits beside them."
+        >⇄</span><span class="x" data-drop="${esc(l.id)}" title="Remove">×</span></div></div>`).join("");
 
     const ask = parseFloat(String(S.ask).replace(",", "."));
     let say = `<div class="say"><b>Type the price</b>Put ${esc(S.book)}'s offer for this exact slip in
       the box and HAWK will say whether it is worth taking. A bet builder's price is in no feed, so it
       cannot be read for you.</div>`;
+    if (lost) say = `<div class="say"><b>These are different legs</b>The box cleared: ${odds(+lost)} was
+      ${esc(S.book)}'s offer for the slip you had, and it is not an offer for this one. Read the new
+      price off your own slip — HAWK will not carry the old one over and judge against it.</div>`;
     if (fair > 1 && ask > 1) {
       const edge = ask / fair - 1, good = edge >= 0;
       say = `<div class="say ${good ? "good" : "bad"}"><b>${good ? "Worth backing" : "Don't back it"}</b>
@@ -668,6 +690,9 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
          ${odds(apart)}. HAWK says ${odds(fair)} because it simulates them on the same match.</p>` : "";
 
     el.insertAdjacentHTML("beforeend", rows + `
+      <div class="swapbar"><button type="button" class="btn ghost btn-sm" id="slipFix">Let HAWK change a leg</button>
+        <span>It tries every leg out in turn, and one extra leg on top, and keeps whichever slip it rates
+        best at its OWN estimate of ${esc(S.book)}'s price. That estimate is not an offer.</span></div>
       <div class="big"><div class="n">${odds(fair)}</div><div class="k">HAWK's fair price</div></div>
       <div class="pair">
         <div><div class="k">Chance it lands</div><div class="v">${pct(p, p < 0.1 ? 1 : 0)}</div></div>
@@ -688,6 +713,171 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
         <button class="btn ghost btn-sm" id="toAcca">${
           window.HAWKAcca && window.HAWKAcca.has(S.id) ? "Replace on your acca" : "Add to acca"}</button>
         <button class="btn ghost btn-sm" id="clear">Clear the slip</button></div>`);
+  }
+
+  /* ========================================== REPLACING A LEG ON THE SLIP
+     The slip is the hand-built ticket: you tapped these legs. The auto-built
+     ticket beside it has had a swap since it was written (abSwap) and the
+     slip had nothing -- so the only way to change your mind about one leg was
+     to drop it and go hunting for another through the markets yourself.
+
+     Both routes here run the same engine call abSwap uses: lock every OTHER
+     leg, ban this one, build. "Lock" is what makes it a replacement rather
+     than a fresh ticket -- the rest of your slip comes back untouched.
+
+     WHAT HAWK RANKS ON, said plainly because it decides what the button does:
+     chance x HAWK's own ESTIMATE of Bet365's price x the market check. It is
+     the engine's own `worthOf`, the same rule that orders the built tickets.
+     The estimate is a real number -- b365Raw measures out by +0.1% (se 0.4)
+     across the struck builders in the bet log -- but it is still an estimate,
+     and it is NOT the number the verdict above is computed from. That one is
+     yours, typed, off your own slip. So a swap deliberately clears it.
+
+     THE FOURTH LEG. Lewzu asked for this to be able to lengthen a ticket, so
+     the "add one more" case is in the running every time. It usually loses,
+     and that is a measurement rather than a limitation.
+
+     Measured here on Levante v Alaves, 2026-12-12, over 120 random slips of
+     two to four legs: an extra leg was reachable on 101 of them and rated
+     BETTER on 9 -- about one in eleven -- with a median cost of 0.043 of
+     stake, a best of +0.202 and a worst of -0.520. That median is the same
+     story the bet log tells from the other end: 8.0% of stake at two legs,
+     13.4% at three and 17.1% at four across the 435 struck builders, which
+     is also four to five points a leg. Two unrelated measurements agreeing
+     is the reason to trust the ranking rather than tune it.
+
+     So the button adds a leg when it genuinely rates better and says so when
+     it does not -- a silent "no" and a broken button look identical from the
+     outside. What it will NOT do is lengthen a ticket on request: that makes
+     the ticket worse by HAWK's own numbers, and tapping a leg yourself is
+     the honest way to ask for it. */
+  const slipWorth = (t) => (t && t.p > 0 && t.b365 > 1) ? t.p * t.b365 * (t.check || 1) : null;
+
+  /* One candidate. `drop` null means "keep everything and allow one more".
+     Either way the answer must be the legs you kept plus exactly one, which
+     is also the guard abSwap learned the hard way: once enough legs are
+     banned the engine returns the best SHORTER ticket it can reach, and
+     taking that would quietly answer "replace a leg" with "drop a leg". */
+  function slipAlt(drop) {
+    const keep = S.slip.filter((id) => id !== drop);
+    if (!keep.length) return null;
+    let now = null;
+    try { now = window.HAWK.evaluate({ id: String(S.id), legs: S.slip }); } catch { return null; }
+    /* THE TARGET IS THE WHOLE DIFFERENCE BETWEEN THESE TWO CASES, and getting
+       it wrong made the fourth leg fire by accident. autoBuild stacks legs
+       until the price CLEARS the target and then stops. Aim a grow at the
+       price the slip already has and there is, by definition, nothing left to
+       reach -- so it returned the same three legs, the length check rejected
+       it, and whether a fourth leg was ever considered came down to which
+       side of the float the comparison landed on.
+
+         replacing  at least what the slip is already worth, so a swap can
+                    never quietly shorten the price you were building for;
+         growing    a hair ABOVE what it is worth -- which asks for exactly
+                    one more leg and makes the engine stop at the first one
+                    that clears. That is deliberately the CHEAPEST fourth leg
+                    it will give, because a leg you add should cost as little
+                    margin as it can. Aiming the grow at the build panel's
+                    target instead asks for a long fourth leg, which is a
+                    straw man: it loses on value by construction, so "a
+                    fourth leg was weighed" would have meant nothing. */
+    const at = now && now.b365 > 1 ? now.b365 : 0;
+    let t = null;
+    try {
+      t = window.HAWK.build({
+        ...abBody(),
+        target: Math.max(1.2, drop ? at : at * 1.01),
+        maxLegs: keep.length + 1,
+        locked: keep,
+        banned: [...abBanned, ...(drop ? [drop] : [])],
+      });
+    } catch { return null; }
+    const ids = t && t.legs ? t.legs.map((l) => l.id) : [];
+    if (ids.length !== keep.length + 1) return null;
+    if (!keep.every((id) => ids.includes(id))) return null;
+    if (drop && ids.includes(drop)) return null;
+    return t;
+  }
+
+  function slipNote(text) { const out = $("#slipOut"); if (out) out.textContent = text; }
+  const slipLabel = (id) => { const l = ((S.m || {}).legs || []).find((x) => x.id === id); return l ? l.label : "a leg"; };
+
+  /* Take the candidate. The dropped leg joins abBanned -- ask twice and you
+     want a third leg, not the one you just rejected coming back -- and loses
+     its pin, because swapping away a leg you had pinned is you changing your
+     mind about it. Both are abSwap's rules; a leg rejected on the slip and a
+     leg rejected on the built ticket are the same rejection. */
+  function slipTake(t, drop) {
+    if (drop) {
+      abBanned = [...new Set([...abBanned, drop])];
+      abKept = abKept.filter((x) => x !== drop);
+    }
+    /* YOUR ORDER, NOT THE ENGINE'S. The build comes back in the order it
+       chose the legs, so taking it whole made the replacement jump to the top
+       and shuffled everything under it -- you ask to change row two and the
+       whole slip moves, which reads as "it changed more than I asked". The
+       legs you kept stay where they were and the new one takes the slot the
+       old one had; an added leg goes on the end, where you would have put it. */
+    const got = t.legs.map((l) => l.id);
+    const fresh = got.filter((id) => !S.slip.includes(id));
+    const at = drop ? S.slip.indexOf(drop) : S.slip.length;
+    const next = S.slip.filter((id) => got.includes(id));
+    next.splice(Math.max(0, Math.min(at, next.length)), 0, ...fresh);
+    S.slip = next;
+    markets();                  // the ✓ marks in the market list follow the slip
+    slip();                     // rebuilds #slipOut, so every note is written AFTER this
+    abFollowSlip();
+    abPlan();
+  }
+
+  // ⇄ on a row: you name the leg, HAWK finds what goes in its place.
+  function slipSwap(legId) {
+    if (!S.m || !S.slip.includes(legId)) return;
+    const t = slipAlt(legId);
+    if (!t) return slipNote("No other leg fits beside the rest of this slip at this price. "
+      + "Try a different leg, or drop this one and pick its replacement yourself.");
+    const gained = t.legs.map((l) => l.id).filter((id) => !S.slip.includes(id));
+    const gone = slipLabel(legId);
+    slipTake(t, legId);
+    slipNote(`${gone} → ${gained.map(slipLabel).join(", ")}. `
+      + `This is a different slip, so ${S.book}'s price for it is a different number — read it again.`);
+  }
+
+  // The button: HAWK picks the leg too, and weighs a fourth leg against them.
+  function slipFix() {
+    if (!S.m || !S.slip.length) return;
+    let now = null;
+    try { now = window.HAWK.evaluate({ id: String(S.id), legs: S.slip }); } catch { /* below */ }
+    const base = slipWorth(now);
+    if (base == null) return slipNote(`HAWK has no estimate of ${S.book}'s price for this slip, so it has `
+      + "nothing to rank a replacement against. Use ⇄ on a row to change a leg by hand.");
+
+    const was = S.slip.slice();
+    let best = null, grewToo = false;
+    for (const drop of [...was, null]) {
+      const t = slipAlt(drop);
+      const w = slipWorth(t);
+      if (w == null) continue;
+      if (drop === null) grewToo = true;
+      if (!best || w > best.w) best = { w, t, drop };
+    }
+    const fourth = grewToo ? " A fourth leg was weighed with them and came out worse."
+      : " No fourth leg would fit either.";
+    if (!best || best.w <= base) {
+      return slipNote("HAWK tried every leg out in turn and rates none of them better than what you "
+        + `already have at its estimate of ${S.book}'s price.${fourth} `
+        + "The gap you are looking at is the margin, not a bad leg.");
+    }
+    const gained = best.t.legs.map((l) => l.id).filter((id) => !was.includes(id));
+    const drop = best.drop;
+    slipTake(best.t, drop);
+    /* Named both ways round, because "it changed something" is not an answer:
+       you have to be able to go to Bet365 and find the leg it picked. */
+    slipNote((drop ? `${slipLabel(drop)} → ${gained.map(slipLabel).join(", ")}.`
+                   : `Added ${gained.map(slipLabel).join(", ")} — a longer ticket rated better here, `
+                     + "which is the uncommon case.")
+      + (drop && grewToo ? " A fourth leg was weighed and came out worse." : "")
+      + ` ${S.book}'s price for this slip is a different number — read it again.`);
   }
 
   /* ================================================ THIS SLIP INTO THE VAULT
@@ -3150,6 +3340,8 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
        pin on a ticket leg is a real <button> and needs none of this. */
     const kp = e.target.closest && e.target.closest(".slip [data-keep]");
     if (kp) { e.preventDefault(); e.stopPropagation(); abToggleKeep(kp.dataset.keep); return; }
+    const swap = e.target.closest && e.target.closest(".slip [data-swap]");
+    if (swap) { e.preventDefault(); e.stopPropagation(); slipSwap(swap.dataset.swap); return; }
     /* The pitch markers and the bench chips open a player's card on click, and
        on click only: both are plain divs and spans with data-lp, so the whole
        of the lineups block was mouse-only. They carry role="button" and a
@@ -3244,6 +3436,11 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
     const kp = e.target.closest("[data-keep]");
     if (kp) { e.preventDefault(); abToggleKeep(kp.dataset.keep); return; }
 
+    /* Above the × below it for the same reason the pin is: the ⇄ sits inside
+       the row, and the row's own controls are read further down. */
+    const swap = e.target.closest(".slip [data-swap]");
+    if (swap) { e.preventDefault(); e.stopPropagation(); slipSwap(swap.dataset.swap); return; }
+
     const drop = e.target.closest("[data-drop]");
     if (drop) {
       const id = drop.dataset.drop;
@@ -3331,6 +3528,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       if (sel) { sel.open = true; abGoTo(sel); }
       return;
     }
+    if (e.target.closest("#slipFix")) { slipFix(); return; }
     if (e.target.closest("#clear")) {
       S.slip = [];
       abKept = [];            // clearing the slip clears what you asked to keep of it

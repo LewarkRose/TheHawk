@@ -3629,8 +3629,18 @@ a.btr:hover{background:rgba(242,242,242,.04)}
   transition:color .25s var(--film),opacity .25s var(--film)}
 .slip .row:hover .rsw{opacity:.8}
 .slip .row .rsw:hover,.slip .row .rsw:focus-visible{opacity:1;color:var(--gold);outline:0}
-/* the "let HAWK change a leg" line: the button, then what it ranks on. The
-   caveat sits beside the button rather than under the ticket because it is
-   the whole reason to doubt the answer. */
-.slip .swapbar{margin-top:18px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-.slip .swapbar span{flex:1 1 200px;font:400 10.5px/1.6 var(--mono);color:var(--faint)}
+/* "Let HAWK change a leg?" inside the bad verdict. It reads as the next
+   sentence of the complaint rather than as a control bolted under it, so it
+   takes the verdict's own mono-caps weight and the gold, and earns its
+   underline only on hover.
+
+   block + width:fit-content, NOT inline-block: inline-block kept it in the
+   flow, so it ran on from "...already in HAWK's price." as though it were
+   the next word. A plain block would then stretch the hover underline the
+   full width of the panel, which reads as a rule across it. */
+.slip .say .askfix{display:block;width:fit-content;margin-top:16px;appearance:none;border:0;background:none;
+  padding:0;cursor:pointer;font:700 10px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;
+  color:var(--gold);transition:color .25s var(--film),box-shadow .25s var(--film)}
+.slip .say .askfix:hover,.slip .say .askfix:focus-visible{color:var(--gold-hi);outline:0;
+  box-shadow:0 2px 0 -1px var(--gold)}
+.slip .say .fixwhy{display:block;margin-top:10px;font:400 10.5px/1.6 var(--mono);color:var(--faint)}

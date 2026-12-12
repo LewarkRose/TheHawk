@@ -677,11 +677,21 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       price off your own slip — HAWK will not carry the old one over and judge against it.</div>`;
     if (fair > 1 && ask > 1) {
       const edge = ask / fair - 1, good = edge >= 0;
+      /* THE OFFER GOES WHERE THE COMPLAINT IS. This lived under the legs as a
+         button with three lines of caption, which is a feature announcing
+         itself; here it is one line, and it only appears once HAWK has told
+         you the price is bad -- which is the only moment you want it. A good
+         verdict gets no offer, because changing a leg on a ticket that is
+         already worth backing is how you talk yourself out of a bet.
+         The ⇄ on each row stays, for when you have not typed a price yet. */
       say = `<div class="say ${good ? "good" : "bad"}"><b>${good ? "Worth backing" : "Don't back it"}</b>
         ${esc(S.book)} pays <b style="display:inline;color:var(--text)">${odds(ask)}</b> where HAWK makes it
         ${odds(fair)} — ${good ? "+" : ""}${(100 * edge).toFixed(1)}%.
         ${good ? "That is the book paying over the odds on HAWK's read of these legs together."
-               : "The gap is the margin; the correlation between these legs is already in HAWK's price."}</div>`;
+               : "The gap is the margin; the correlation between these legs is already in HAWK's price."}
+        ${good || picked.length < 2 ? "" : `<button type="button" class="askfix" id="slipFix">Let HAWK change a leg?</button>
+        <span class="fixwhy">It tries every leg out in turn, and one extra on top, and keeps whichever slip it
+        rates best at its OWN estimate of ${esc(S.book)}'s price. That estimate is not an offer.</span>`}</div>`;
     }
 
     const apart = picked.reduce((a, l) => a * (l.fair > 1 ? l.fair : 1), 1);
@@ -690,9 +700,6 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
          ${odds(apart)}. HAWK says ${odds(fair)} because it simulates them on the same match.</p>` : "";
 
     el.insertAdjacentHTML("beforeend", rows + `
-      <div class="swapbar"><button type="button" class="btn ghost btn-sm" id="slipFix">Let HAWK change a leg</button>
-        <span>It tries every leg out in turn, and one extra leg on top, and keeps whichever slip it rates
-        best at its OWN estimate of ${esc(S.book)}'s price. That estimate is not an offer.</span></div>
       <div class="big"><div class="n">${odds(fair)}</div><div class="k">HAWK's fair price</div></div>
       <div class="pair">
         <div><div class="k">Chance it lands</div><div class="v">${pct(p, p < 0.1 ? 1 : 0)}</div></div>

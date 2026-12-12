@@ -121,6 +121,21 @@
     // Bet365's Early Payout: a Full Time Result leg is paid once that team has
     // been 2 goals ahead in normal time (only trusted when the goals add up).
     const ft90 = s90 ? [s90.homeCompetitorScore, s90.awayCompetitorScore] : [game.homeCompetitor.score, game.awayCompetitor.score];
+    /* "JUST ENDED" IS NOT A SCORE YET. 365Scores publishes the End of 90
+       Minutes stage the moment the whistle goes and fills its score in a
+       minute or two later; until then it carries -1/-1, which is its "nothing
+       here" sentinel and not a number. statusGroup is already 4, so every
+       check above waves the match through, and -1 is a perfectly good number
+       to compare against: Brentford Over 0.5 Goals read -1 > 0.5, settled
+       LOST, and the match had finished 0-2 to Brentford. Fulham v Brentford,
+       12 Dec 2026, checked four minutes after full time -- the whole ticket
+       would have been settled LOST had it not been corrected by hand.
+
+       Say unknown instead of inventing one, exactly as the cards block below
+       does. The match is not "finished" to us until we can read its score,
+       and the next run (or the next Check results) picks it up once the feed
+       catches up, which it does within minutes. */
+    if (!(ft90[0] >= 0 && ft90[1] >= 0)) return { finished: false };
     let twoUp = null;
     if (goals.filter((e) => e.competitorId === homeId).length === ft90[0] && goals.filter((e) => e.competitorId === awayId).length === ft90[1]) {
       twoUp = { home: false, away: false };

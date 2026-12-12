@@ -3672,3 +3672,19 @@ a.btr:hover{background:rgba(242,242,242,.04)}
 .rcpt .rlegs li.lmk button.on{color:var(--text);box-shadow:inset 0 0 0 1px var(--rule)}
 .rcpt .rlegs li.lmk button .lmi{margin-right:7px;color:var(--gold)}
 .rcpt .rlegs li.lmk p{margin:10px 0 0;max-width:48ch;font:400 10.5px/1.6 var(--mono);color:var(--faint)}
+
+/* ---- which leg is holding it back ----------------------------------------
+   The figure sits inside the row's own <small>, after market and chance, so
+   it arrives on a line that already exists rather than growing the row. .rk
+   is a new two-letter name: scoped to .slip .row so it cannot be what some
+   other page means by it. <em> is italic by default and the mono face has no
+   italic worth looking at, so that comes straight back off. */
+.slip .row small .rk{font-style:normal;color:var(--faint)}
+.slip .row small .rk.w{color:var(--gold)}        /* the one HAWK would change */
+.slip .row small .rk.k{color:var(--muted)}       /* and the ones it would keep */
+.slip .askrank{display:block;width:fit-content;margin:2px 0 4px;appearance:none;-webkit-appearance:none;
+  border:0;background:none;padding:0;cursor:pointer;font:700 10px/1 var(--mono);letter-spacing:.14em;
+  text-transform:uppercase;color:var(--faint);
+  transition:color .25s var(--film),box-shadow .25s var(--film)}
+.slip .askrank:hover,.slip .askrank:focus-visible{color:var(--gold);outline:0;
+  box-shadow:0 2px 0 -1px var(--gold)}

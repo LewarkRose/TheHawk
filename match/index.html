@@ -408,6 +408,9 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
   const S = { league: "", id: "", m: null, slip: [], cat: "All", book: "Bet365", ask: "",
               // the legs the typed price was typed FOR -- see slip()
               askFor: "",
+              // the last ranking of the legs against each other, and the leg
+              // set it was run on -- see slipRank()
+              rank: null,
               // remembered, because you stake roughly the same thing every time
               stake: (() => { try { return localStorage.getItem("hawk.lastStake") || ""; } catch { return ""; } })() };
 
@@ -654,12 +657,47 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
     if (lost) S.ask = "";
     S.askFor = key;
 
+    /* A ranking is about ONE set of legs, by the same rule and for the same
+       reason as the typed price above it: change a leg and every number in it
+       is about a slip you no longer have. Dropped on the leg set, so putting a
+       leg back brings the ranking back with it. */
+    const rank = S.rank && S.rank.key === key ? S.rank : null;
+    if (S.rank && !rank) S.rank = null;
+
     let out = null;
     try { out = window.HAWK.evaluate({ id: String(S.id), legs: S.slip }); } catch { /* shown below */ }
     const fair = out && out.fair, p = out && out.p;
 
+    /* WHERE THE PRICE CAME FROM, WHICH IS THE ONLY PER-LEG FACT THERE IS.
+       There is no honest per-leg VALUE to print: over 42,306 legs HAWK is
+       level with the closing price and ahead of it nowhere, so "this leg is
+       good value" would be a number with nothing behind it. What is a fact is
+       whether Bet365 publishes a price for the leg at all. On Manchester City
+       v Chelsea it publishes 45 of 222; the other 177 are HAWK pricing the leg
+       at a flat 5% under its own fair odds (UNPRICED_CUT in engine.js).
+
+       Which is also why the swap figure beside it comes and goes. The ranking
+       below is chance x estimated price, and for a leg with no published price
+       that estimate is exp(-0.05)/p -- so chance x price collapses to
+       exp(-0.05n) and is IDENTICAL for any n such legs. Three unpriced legs
+       therefore rate exactly the same, to five decimals, and printing three
+       identical percentages would look like a fault instead of what it is.
+       The figure only appears when the legs actually differ, and then the
+       difference is the published price, not the leg. */
+    const rk = (l) => {
+      if (!rank) return "";
+      const own = !(l.bookPrice > 1);
+      const d = rank.d[l.id];
+      // "+0.0%" is a rounding artefact, not a reading. Say what it means.
+      const fig = (rank.flat || d == null) ? ""
+        : ` · <em class="rk${rank.weak === l.id ? " w" : d <= 5e-4 ? " k" : ""}">swap it: ${
+            Math.abs(d) < 5e-4 ? "no change"
+              : `${d > 0 ? "+" : "−"}${Math.abs(100 * d).toFixed(1)}%`}</em>`;
+      return ` · <em class="rk${own ? "" : " k"}">${
+        own ? "HAWK’s own price" : esc(S.book) + "’s price"}</em>${fig}`;
+    };
     const rows = picked.map((l) => `<div class="row">
-      <div>${esc(l.label)}<small>${esc(l.market || "")} · ${pct(l.p, l.p < 0.1 ? 1 : 0)}</small></div>
+      <div>${esc(l.label)}<small>${esc(l.market || "")} · ${pct(l.p, l.p < 0.1 ? 1 : 0)}${rk(l)}</small></div>
       <div><b>${odds(l.fair)}</b><span class="pin${abKept.includes(l.id) ? " on" : ""}"
         data-keep="${esc(l.id)}" role="button" tabindex="0"
         title="${abKept.includes(l.id) ? "Pinned: a build keeps this leg. Tap to unpin."
@@ -699,7 +737,14 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       ? `<p class="note" style="margin-top:16px">Multiplied separately these legs make
          ${odds(apart)}. HAWK says ${odds(fair)} because it simulates them on the same match.</p>` : "";
 
-    el.insertAdjacentHTML("beforeend", rows + `
+    /* Not in the verdict box with "Let HAWK change a leg?", which only shows
+       up once a price has been typed and judged bad. This question is worth
+       asking before you have a price at all, so it lives with the legs. */
+    const which = picked.length > 1
+      ? `<button type="button" class="askrank" id="slipWhich">${
+          rank ? "Rank them again" : "Which leg is holding it back?"}</button>` : "";
+
+    el.insertAdjacentHTML("beforeend", rows + which + `
       <div class="big"><div class="n">${odds(fair)}</div><div class="k">HAWK's fair price</div></div>
       <div class="pair">
         <div><div class="k">Chance it lands</div><div class="v">${pct(p, p < 0.1 ? 1 : 0)}</div></div>
@@ -850,29 +895,94 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       + `This is a different slip, so ${S.book}'s price for it is a different number — read it again.`);
   }
 
-  // The button: HAWK picks the leg too, and weighs a fourth leg against them.
-  function slipFix() {
-    if (!S.m || !S.slip.length) return;
+  /* THE ONE SEARCH, run once and read two ways. Every leg out in turn plus one
+     extra on top, each candidate rated by slipWorth; `weak` is the leg whose
+     best replacement gains most and `strong` the one it gains least on, which
+     includes the leg nothing can be found for at all. Pressing the button acts
+     on it; asking which leg is holding it back only shows it.
+
+     n+1 builds, so it runs when you ask and never on a keystroke. */
+  function slipRank() {
     let now = null;
     try { now = window.HAWK.evaluate({ id: String(S.id), legs: S.slip }); } catch { /* below */ }
     const base = slipWorth(now);
-    if (base == null) return slipNote(`HAWK has no estimate of ${S.book}'s price for this slip, so it has `
-      + "nothing to rank a replacement against. Use ⇄ on a row to change a leg by hand.");
-
-    const was = S.slip.slice();
-    let best = null, grewToo = false;
-    for (const drop of [...was, null]) {
+    if (base == null) return null;
+    const d = {}; let grow = null, best = null;
+    for (const drop of [...S.slip, null]) {
       const t = slipAlt(drop);
       const w = slipWorth(t);
-      if (w == null) continue;
-      if (drop === null) grewToo = true;
-      if (!best || w > best.w) best = { w, t, drop };
+      if (drop === null) { if (w != null) grow = { w, t }; }
+      else d[drop] = w == null ? null : w / base - 1;
+      if (w != null && (!best || w > best.w)) best = { w, t, drop };
     }
-    const fourth = grewToo ? " A fourth leg was weighed with them and came out worse."
-      : " No fourth leg would fit either.";
-    if (!best || best.w <= base) {
+    /* A leg with no replacement at all sorts as the strongest, not as a
+       missing value: "nothing else HAWK has fits beside the others" is the
+       most that can be said for a leg, not the least. */
+    const at = (id) => (d[id] == null ? -Infinity : d[id]);
+    const by = S.slip.slice().sort((a, b) => at(b) - at(a));
+    /* AND WHETHER IT TOLD THEM APART AT ALL. chance x price for a leg Bet365
+       does not publish is exp(-0.05)/p x p, so a slip of nothing but those is
+       worth exp(-0.05n) whichever legs they are. The spread being zero is the
+       engine saying it has no way to choose, and that has to reach the screen
+       as a sentence rather than as the same number printed three times. */
+    const seen = S.slip.map((id) => d[id]).filter((v) => v != null);
+    const flat = seen.length > 1 && Math.max(...seen) - Math.min(...seen) < 5e-4;
+    return { key: S.slip.slice().sort().join("|"), base, d, grow, best, flat,
+      weak: !flat && at(by[0]) > 0 ? by[0] : null, strong: by[by.length - 1] };
+  }
+
+  // The question, answered and left on the rows. Changes nothing on the slip.
+  function slipWeak() {
+    if (!S.m || S.slip.length < 2) return;
+    const r = slipRank();
+    if (!r) {
+      S.rank = null; slip();
+      return slipNote(`HAWK has no estimate of ${S.book}'s price for this slip, so it has nothing to `
+        + "rank these legs against each other with. Use ⇄ on a row to change one by hand.");
+    }
+    S.rank = r;
+    slip();   // rebuilds the rows WITH the figures, and #slipOut with them
+    const pc = (v) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(100 * v).toFixed(1)}%`;
+    const extra = r.grow ? `One more leg on top was weighed too: ${pc(r.grow.w / r.base - 1)}. `
+                         : "No extra leg fits beside these. ";
+    /* The flat answer is the common one -- four legs in five on a Premier
+       League match have no published price -- so it gets the honest version
+       rather than a shrug. */
+    if (r.flat) return slipNote(
+      `HAWK rates ${S.slip.length === 2 ? "both of these" : "all " + (["", "", "two", "three", "four", "five", "six"][S.slip.length] || S.slip.length) + " of these"} the same, and that `
+      + `is an answer rather than a fault. ${S.book} publishes no price for any of them, so HAWK prices `
+      + "each one at a flat 5% under its own fair odds — which makes chance × price the same "
+      + `number whichever such legs you pick. It can tell you what this slip is worth. It cannot tell `
+      + `you which of these legs is the weak one, and it is not going to invent a reason. ${extra}`
+      + "Swap one for a leg the book does price and the figures start meaning something.");
+    slipNote(
+      (r.weak ? `${slipLabel(r.weak)} is the leg HAWK would change — the best it can put in its place `
+                + `rates the slip ${pc(r.d[r.weak])}. `
+              : "HAWK would change none of them: every replacement it can reach comes out worse. ")
+      + `${slipLabel(r.strong)} is the one it would keep${
+          r.d[r.strong] == null ? ", because nothing else it has fits beside the rest" : ""}. `
+      + extra
+      + `What moves those figures is the published price: where ${S.book} prices a leg itself HAWK uses `
+      + "that number, and where it does not HAWK guesses a flat 5% under fair. So a leg scores well "
+      + "here when the book's own price beats that guess — not because the leg is a better bet.");
+  }
+
+  // The button: HAWK picks the leg too, and weighs one more leg against them.
+  function slipFix() {
+    if (!S.m || !S.slip.length) return;
+    const r = slipRank();
+    if (!r) return slipNote(`HAWK has no estimate of ${S.book}'s price for this slip, so it has `
+      + "nothing to rank a replacement against. Use ⇄ on a row to change a leg by hand.");
+
+    const was = S.slip.slice(), best = r.best;
+    const extra = r.grow ? " One more leg was weighed with them and came out worse."
+      : " No extra leg would fit either.";
+    if (!best || best.w <= r.base) {
+      /* Show the working as well as the verdict: "none of them" is easier to
+         believe with the figure for each leg sitting beside it. */
+      S.rank = r; slip();
       return slipNote("HAWK tried every leg out in turn and rates none of them better than what you "
-        + `already have at its estimate of ${S.book}'s price.${fourth} `
+        + `already have at its estimate of ${S.book}'s price.${extra} `
         + "The gap you are looking at is the margin, not a bad leg.");
     }
     const gained = best.t.legs.map((l) => l.id).filter((id) => !was.includes(id));
@@ -883,7 +993,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
     slipNote((drop ? `${slipLabel(drop)} → ${gained.map(slipLabel).join(", ")}.`
                    : `Added ${gained.map(slipLabel).join(", ")} — a longer ticket rated better here, `
                      + "which is the uncommon case.")
-      + (drop && grewToo ? " A fourth leg was weighed and came out worse." : "")
+      + (drop && r.grow ? " One more leg was weighed and came out worse." : "")
       + ` ${S.book}'s price for this slip is a different number — read it again.`);
   }
 
@@ -3535,6 +3645,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       if (sel) { sel.open = true; abGoTo(sel); }
       return;
     }
+    if (e.target.closest("#slipWhich")) { slipWeak(); return; }
     if (e.target.closest("#slipFix")) { slipFix(); return; }
     if (e.target.closest("#clear")) {
       S.slip = [];

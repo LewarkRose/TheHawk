@@ -3843,8 +3843,17 @@
   // So: props go, match markets stay even when HAWK has to estimate the leg.
   const unpricedIds = (e, typed) => Object.values(e.legs)
     .filter((l) => isProp(l) && !(l.bookPrice > 1) && !typed.has(l.id)).map((l) => l.id);
-  const withPriced = (e, body) => (body.priced
-    ? { ...body, banned: [...(body.banned || []), ...unpricedIds(e, new Set(body.typed || []))] } : body);
+  /* Corners and keeper saves are left out of HAWK's own picks unless asked
+     for. Not a calibration fix: over the bet log they landed close to what
+     HAWK said (corners 65.2% v 66.9%, saves 72.7% v 74.8%). Asked for on
+     16 Dec 2026 because they were on too many tickets. Pins and legs added
+     by hand are untouched. */
+  const cornerSaveIds = (legs) => Object.values(legs).filter((l) => /corner|save/i.test(l.market || "")).map((l) => l.id);
+  const withPriced = (e, body) => {
+    const out = [...(body.cs ? [] : cornerSaveIds(e.legs)),
+                 ...(body.priced ? unpricedIds(e, new Set(body.typed || [])) : [])];
+    return out.length ? { ...body, banned: [...(body.banned || []), ...out] } : body;
+  };
   // The scan's cheap version of 🎯 Auto: one build per target in your own style,
   // best of the three (worth it at Bet365 first, then the likeliest). Scanning
   // dozens of matches can't afford the builder's full search.
@@ -4183,7 +4192,7 @@
         }
         if (alts.length) monster.results.push({ ...info, ...alts[0], alts, upset: json.upset });
       } else {
-        const t = autoBuild(e.legs, 1e6, params.style, params.perMatch, [], new Set(), true, params.focus, params.extras);
+        const t = autoBuild(e.legs, 1e6, params.style, params.perMatch, [], new Set(params.cs ? [] : cornerSaveIds(e.legs)), true, params.focus, params.extras);
         if (t.legs.length) monster.results.push({ ...info, legs: t.legs.map((r) => legSummary(e, json, r.id)), p: t.p, fair: t.fair,
                                                   bookPrice: null, ratio: null, upset: json.upset });
       }

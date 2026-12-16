@@ -1970,9 +1970,9 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
      HAWK picks the legs, the existing slip prices them. Settings are the
      old builder's, under the same names, and are remembered. */
   const AB_KEY = "hawk.autobuild";
-  const AB_DEF = { target: 2.25, style: "Balanced", maxLegs: 3, v: 2, focus: "Mix",
+  const AB_DEF = { target: 2.25, style: "Balanced", maxLegs: 3, v: 3, focus: "Mix",
                    // 0 = whatever the style says; anything else raises its floor
-                   picks: "likely", favourite: true, extras: false, options: 5, minLeg: 0 };
+                   picks: "likely", favourite: true, extras: false, options: 5, minLeg: 60 };
   let AB = { ...AB_DEF };
   try { AB = { ...AB_DEF, ...JSON.parse(localStorage.getItem(AB_KEY) || "{}") }; } catch { /* defaults */ }
   /* `priced` was a switch here until 2026-12-05 and is remembered in this
@@ -1985,7 +1985,9 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
      five 0.65. Both sliders still go back up. */
   try {
     const saved = JSON.parse(localStorage.getItem(AB_KEY) || "null");
-    if (saved && saved.v !== 2) Object.assign(AB, { target: 2.25, maxLegs: 3, v: 2 });
+    if (saved && !(saved.v >= 2)) Object.assign(AB, { target: 2.25, maxLegs: 3 });
+    // every leg 60% or better, once; "Every leg at least" changes it back
+    if (saved && saved.v !== 3) Object.assign(AB, { minLeg: 60, v: 3 });
   } catch { /* defaults */ }
   const abSave = () => { try { localStorage.setItem(AB_KEY, JSON.stringify(AB)); } catch { /* private */ } };
 
@@ -2824,16 +2826,38 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
   /* A market on two of your last three logged tickets sits this one out.
      Result and double chance are left alone: "favourite first" is a setting of
      its own. */
-  const restedMarkets = () => {
+  const SEEN = "hawk.abSeen";
+  const seenBuilds = () => {
+    try { const v = JSON.parse(localStorage.getItem(SEEN) || "[]"); return Array.isArray(v) ? v : []; }
+    catch { return []; }
+  };
+  const noteBuild = (t) => {
+    if (!t || !t.legs) return;
+    const byId = new Map((S.m.legs || []).map((l) => [l.id, l]));
+    const fams = [...new Set(t.legs.map((l) => window.HAWK.restFamily((byId.get(l.id) || {}).market)))];
+    const rest = seenBuilds().filter(([id]) => id !== String(S.id));
+    try { localStorage.setItem(SEEN, JSON.stringify([[String(S.id), fams], ...rest].slice(0, 4))); } catch { /* private */ }
+  };
+  const recentMarkets = () => {
     let bets = [];
     try { bets = JSON.parse(localStorage.getItem("hawk_bets") || "[]"); } catch { /* none */ }
     const last = bets.map((b) => (b.legs || []).flatMap((l) => (l.hawk && l.hawk.legs) || []))
-      .filter((legs) => legs.length).slice(0, 3);
+      .filter((legs) => legs.length).slice(0, 6);
     const n = {};
     for (const legs of last)
       for (const f of new Set(legs.map((l) => window.HAWK.restFamily(l.market)))) n[f] = (n[f] || 0) + 1;
-    return Object.keys(n).filter((f) => f && f !== "Result" && n[f] >= 2);
+    /* And what HAWK has just shown you on OTHER matches, logged or not, or
+       browsing four games shows the same market four times. This match is
+       left out so that building it twice gives the same answer. */
+    for (const [id, fams] of seenBuilds())
+      if (id !== String(S.id)) for (const f of fams) n[f] = (n[f] || 0) + 1;
+    // the same count over the last three, for the harder "sit this one out"
+    const three = {};
+    for (const legs of last.slice(0, 3))
+      for (const f of new Set(legs.map((l) => window.HAWK.restFamily(l.market)))) three[f] = (three[f] || 0) + 1;
+    return { used: n, rest: Object.keys(three).filter((f) => f && f !== "Result" && three[f] >= 2) };
   };
+  const restedMarkets = () => recentMarkets().rest;
 
   // the settings, in one place, so a swap rebuilds on exactly the same terms
   const abBody = () => ({
@@ -2844,7 +2868,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
     maxLegs: +AB.maxLegs || 5, focus: AB.focus, picks: AB.picks,
     // a percentage in the settings, a probability to the engine
     minLeg: (+AB.minLeg || 0) / 100,
-    favourite: !!AB.favourite, extras: !!AB.extras, rest: restedMarkets(),
+    favourite: !!AB.favourite, extras: !!AB.extras, ...recentMarkets(),
     /* THE "BET365-PRICED · NO PROPS" SWITCH IS GONE. Removed 2026-12-05 at
        Lewzu's ask — "HAWK can give me a player prop if he thinks it is
        great" — and the measurements agree with him twice over.
@@ -3009,6 +3033,19 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
         abShow(one); abRow(); abReveal(); return;
       }
       abAt = 0;
+      /* Option 1: of those within five points of the likeliest, the one with
+         the markets you have seen least. The rest keep their order. */
+      if (abOpts.length > 1) {
+        const byId = new Map((S.m.legs || []).map((l) => [l.id, l])), used = body.used || {};
+        const stale = (t) => t.legs.reduce((a, l) => {
+          const f = window.HAWK.restFamily((byId.get(l.id) || {}).market);
+          return a + (f === "Result" ? 0 : used[f] || 0); }, 0);
+        const top = abOpts[0];
+        const near = abOpts.filter((t) => abReaches(t) === abReaches(top) && (top.p || 0) - (t.p || 0) <= 0.05);
+        const pick = near.reduce((a, t) => (stale(t) < stale(a) ? t : a), top);
+        abOpts = [pick, ...abOpts.filter((t) => t !== pick)];
+      }
+      noteBuild(abOpts[0]);
       abShow(abOpts[0], 1);
       abRow();
       abReveal();

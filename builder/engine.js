@@ -3096,7 +3096,7 @@
           const vs = picks === "value" ? valueScore(leg) : 0;
           const score = picks === "value"
             ? [reaches ? 1 : 0, vs - (1 - fPen) * Math.abs(vs) - (1 - t), cond]
-            : feasible ? [1, joint * t * fPen * SAFE_P ** need] : [0, step];
+            : feasible ? [1, joint * t * fPen * SAFE_P ** need * 0.92 ** (recentUse[restFamily(leg.market)] || 0)] : [0, step];
           considered++;
           if (!bestScore || isBetter(score, bestScore)) {
             if (best) second = { id: best, score: bestScore };
@@ -3860,7 +3860,13 @@
      what counts as one market. Pins are never touched. */
   const restFamily = (market) => (/corner/i.test(market || "") ? "Corners" : /save/i.test(market || "") ? "Keeper saves"
     : /result|double chance|handicap/i.test(market || "") ? "Result" : String(market || ""));
+  /* AND AMONG LEGS OF ABOUT THE SAME CHANCE, THE ONE YOU HAVE HAD LESS.
+     `body.used` counts how many recent tickets carried each market; each one
+     takes 8% off that market's score, enough to reorder near-equals and not
+     enough to lift a clearly worse leg. */
+  let recentUse = {};
   const withPriced = (e, body) => {
+    recentUse = body.used || {};
     const rest = new Set(body.rest || []);
     const out = [...(rest.size ? Object.values(e.legs).filter((l) => rest.has(restFamily(l.market))).map((l) => l.id) : []),
                  ...(body.priced ? unpricedIds(e, new Set(body.typed || [])) : [])];

@@ -48,7 +48,7 @@
         // clubs are reachable, since that league is not in the feed at all.
         "Maltese FA Trophy": 6248 } },
     { key: "world", name: "World", icon: "🌎", ids: { "MLS": 104, "Brasileirão": 113, "Argentina Primera": 72, "Liga MX": 141, "Saudi Pro League": 649,
-        "Copa Libertadores": 102 } },
+        "Copa Libertadores": 102, "Intercontinental Cup": 8268 } },
     // National teams. HAWK has no ratings or player files for them — those are
     // built per club league — so an international runs on the bookmakers' prices
     // alone: result and goals markets are sound, but there are no player props

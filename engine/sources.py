@@ -138,6 +138,10 @@ COMPETITIONS = {
     "Liga MX": dict(s365=141, fd="MEX", pm="10290"),
     "Saudi Pro League": dict(s365=649, fd=None, pm="10361"),
     "Copa Libertadores": dict(s365=102, fd=("BRA", "ARG"), pm="10289"),
+    # FIFA's club tournament, added 2026-12-16. One club per confederation, so
+    # ratings exist only for the sides from a league football-data covers; a
+    # tie with a club from outside them leans on the bookmakers' prices.
+    "Intercontinental Cup": dict(s365=8268, fd=_EUROPE_FD + ("BRA", "ARG", "MEX"), pm=None),
 }
 LEAGUES = tuple(COMPETITIONS)
 

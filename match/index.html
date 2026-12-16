@@ -722,10 +722,10 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
          verdict gets no offer, because changing a leg on a ticket that is
          already worth backing is how you talk yourself out of a bet.
          The ⇄ on each row stays, for when you have not typed a price yet. */
-      say = `<div class="say ${good ? "good" : "bad"}"><b>${good ? "Worth backing" : "Don't back it"}</b>
+      say = `<div class="say ${good ? "" : "bad"}"><b>${good ? "Above HAWK's fair price" : "Don't back it"}</b>
         ${esc(S.book)} pays <b style="display:inline;color:var(--text)">${odds(ask)}</b> where HAWK makes it
         ${odds(fair)} — ${good ? "+" : ""}${(100 * edge).toFixed(1)}%.
-        ${good ? "That is the book paying over the odds on HAWK's read of these legs together."
+        ${good ? "Don’t count on that as an edge: tickets HAWK rated this way landed about 20 in 100 when it said 28."
                : "The gap is the margin; the correlation between these legs is already in HAWK's price."}
         ${good || picked.length < 2 ? "" : `<button type="button" class="askfix" id="slipFix">Let HAWK change a leg?</button>
         <span class="fixwhy">It tries every leg out in turn, and one extra on top, and keeps whichever slip it
@@ -1970,7 +1970,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
      HAWK picks the legs, the existing slip prices them. Settings are the
      old builder's, under the same names, and are remembered. */
   const AB_KEY = "hawk.autobuild";
-  const AB_DEF = { target: 4, style: "Balanced", maxLegs: 5, focus: "Mix",
+  const AB_DEF = { target: 2.25, style: "Balanced", maxLegs: 3, v: 2, focus: "Mix",
                    // 0 = whatever the style says; anything else raises its floor
                    picks: "likely", favourite: true, extras: false, options: 5, minLeg: 0 };
   let AB = { ...AB_DEF };
@@ -1980,6 +1980,13 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
      nothing reads any more. Dropped on load rather than left to sit in the
      store looking like a setting. */
   delete AB.priced;
+  /* Short tickets, once, for settings saved before 16 Dec 2026. graded.json
+     tickets.byLegs returned per euro: two legs 0.84, three 0.74, four 0.67,
+     five 0.65. Both sliders still go back up. */
+  try {
+    const saved = JSON.parse(localStorage.getItem(AB_KEY) || "null");
+    if (saved && saved.v !== 2) Object.assign(AB, { target: 2.25, maxLegs: 3, v: 2 });
+  } catch { /* defaults */ }
   const abSave = () => { try { localStorage.setItem(AB_KEY, JSON.stringify(AB)); } catch { /* private */ } };
 
   /* Bet365's two settling rules, on the SAME keys the Vault and the settler
@@ -2249,7 +2256,11 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
         return { rung, legs: x.legs.length, b: x.b365, p: x.p, back: x.b365 * x.p };
       });
       const live = rows.filter((r) => r.back > 0);
-      const best = live.length ? live.reduce((a, r) => (r.back > a.back ? r : a)) : null;
+      // nothing above fair counts as cheaper (see rankWorth in engine.js); a tie
+      // goes to the ticket more likely to land
+      const rate = (r) => Math.min(1, r.back);
+      const best = live.length ? live.reduce((a, r) =>
+        (rate(r) > rate(a) || (rate(r) === rate(a) && r.p > a.p) ? r : a)) : null;
       box.innerHTML = `<div class="rhead"><span>Ask for</span><span>Legs</span><span>Lands</span><span>Back per €1</span></div>`
         + rows.map((r) => {
             const on = r.rung ? Math.abs(here - r.rung) < 0.051 : here === 0;
@@ -2259,9 +2270,9 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
             return `<button type="button" class="rrow${on ? " on" : ""}${best === r ? " best" : ""}"
               data-aim="${r.rung}" aria-pressed="${String(on)}"
               title="${plural(r.legs, "leg")} at about ${odds(r.b)} · HAWK makes it ${pct(r.p, 0)} · €${
-              r.back.toFixed(2)} back for every €1 staked">
+              Math.min(1, r.back).toFixed(2)} back for every €1 staked">
               <b>${r.rung ? `${r.rung.toFixed(2)}+` : "Any"}</b><i>${r.legs}</i><i>${pct(r.p, 0)}</i><i>€${
-              r.back.toFixed(2)}${best === r ? ` <s>cheapest</s>` : ""}</i></button>`;
+              Math.min(1, r.back).toFixed(2)}${best === r ? ` <s>cheapest</s>` : ""}</i></button>`;
           }).join("");
     };
     if (now) run(); else abCostTimer = setTimeout(run, 140);
@@ -2390,7 +2401,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
        whether this one does. "35% needed" is simply 1/price — the break-even
        — and saying it next to the chance is the whole verdict in two numbers. */
     const need = t.b365 > 1 ? 1 / t.b365 : null;
-    const worth = need != null && t.p >= need;
+    const worth = false;   // never green: see rankWorth in engine.js
     /* HOISTED, because three places need it and only one had it. A builder's
        price is in no feed, so t.b365 is HAWK's arithmetic whenever any leg
        lacked a bookmaker price of its own -- and that fact has to travel with
@@ -2467,6 +2478,9 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       <div class="verdict ${worth ? "good" : "bad"}">
         ${(() => {
           const cut = abCut(t), back = cut ? 1 / cut : null;
+          if (back != null && back > 1) return `<b>Don’t count on an edge here</b>
+            HAWK’s own sum says this pays above fair. When it has said that before, the ticket
+            landed about 20 times in 100 against the 28 it expected, so treat it as an ordinary bet.`;
           if (back == null) return `<b>No ${esc(S.book)} price for this one</b>
             There is nothing to judge it against until there is one. Type theirs in the slip.`;
           const shape = AB_SHAPE_CUT[Math.min(4, legs.length)];
@@ -3242,11 +3256,11 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
          showed is a ranking you have to take on trust. `abWorth` also differed
          from the verdict's own good/bad test by the `check` haircut, so a chip
          could carry a tick over a panel reading bad. Both are the cut now. */
-      const cut = abCut(t), back = cut ? 1 / cut : 0, good = back >= 1;
+      const cut = abCut(t), back = cut ? Math.min(1, 1 / cut) : 0, good = false;
       return `<button type="button" data-opt="${i}" aria-pressed="${String(i === abAt)}"
         title="${plural((t.legs || []).length, "leg")} at ${odds(t.b365)} · HAWK makes it ${
           pct(t.p, t.p < 0.1 ? 1 : 0)} · ${back
-          ? `€${back.toFixed(2)} back per €1 staked${good ? "" :
+          ? `€${back.toFixed(2)} back per €1 staked${back >= 1 ? "" :
              `, so ${((cut - 1) * 100).toFixed(0)}% of it is ${esc(S.book)}'s cut`}`
           : `no ${esc(S.book)} price to judge it by`}">
         <b>${i + 1}</b><span>${(t.legs || []).length} legs · ${odds(t.b365)}</span>

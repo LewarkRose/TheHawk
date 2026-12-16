@@ -3653,6 +3653,12 @@
   // 12% over the price's chance, so "worth it" never rests on HAWK out-guessing the market alone.
   // (evaluate() stores it as `check`.)
   const worthOf = (t) => { const x = t.b365 || t.price || null; return x && t.p ? t.p * x * (t.check || 1) : 0; };
+  /* A CLAIM ABOVE FAIR EARNS NOTHING. graded.json tickets.byWorth, read
+     16 Dec 2026: on 1,099 tickets HAWK called "worth it" it expected 312 wins
+     and got 215, returning 0.78 per euro against 0.80 "about fair" and 0.73
+     "poor value". So ranking stops at fair, and above it the likelier ticket
+     wins. */
+  const rankWorth = (t) => Math.min(1, worthOf(t));
   // Tickets for one match, the ones worth betting at Bet365 first. HAWK tries the
   // likeliest legs AND the best-value legs, in your style and the two next to it,
   // then swaps out each leg in turn — many different tickets — and ranks them:
@@ -3730,7 +3736,7 @@
        span, so anything reaching your price outranks anything that does not,
        while a genuinely value-positive ticket that fell a little short can
        still beat a fair-priced one that got there. */
-    const score = (t) => { const w = worthOf(t);
+    const score = (t) => { const w = rankWorth(t);
       return (w >= 1.02 ? 10 : 0) + w * 3 + (t.p || 0) - 0.08 * (t.guessed || 0)
              - (at(t) >= target - 0.005 ? 0 : 5); };
     pool.sort((x, y) => score(y) - score(x));
@@ -3811,12 +3817,12 @@
         if (onlyWorth && worthOf(t) < 1.02) continue;          // not one HAWK would back
         found.set(k, { ...t, autoTarget: target });
       }
-    const tier = (t) => { const w = worthOf(t); return w >= 1.02 ? 2 : w >= 0.95 ? 1 : 0; };
+    const tier = (t) => { const w = rankWorth(t); return w >= 1.02 ? 2 : w >= 0.95 ? 1 : 0; };
     // Option 1 is the one you'd actually want: of the builders that Bet365 pays
     // for, the likeliest. Ranking on chance alone used to hand you a ticket that
     // underpaid just because it landed one point more often.
     const ranked = [...found.values()].sort((a, b) => tier(b) - tier(a) || (min ? b.p - a.p
-      : (worthOf(b) + 0.5 * b.p) - (worthOf(a) + 0.5 * a.p)));
+      : (rankWorth(b) + 0.5 * b.p) - (rankWorth(a) + 0.5 * a.p)));
 
     /* …and then the no-arguing rule, which this path never had.
        The note on argues() says there are TWO selection paths and that fixing
@@ -3894,7 +3900,7 @@
       const k = t.legs.map((l) => l.id).sort().join("|");
       if (found.has(k)) continue;            // the same ticket from another target
       found.set(k, { ...t, worth: +w.toFixed(3), autoTarget: target,
-                     rank: min && !onlyWorth ? [0, t.p] : [w >= 1.02 ? 2 : w >= 0.95 ? 1 : 0, w + 0.5 * t.p] });
+                     rank: min && !onlyWorth ? [0, t.p] : [rankWorth(t) >= 0.95 ? 1 : 0, rankWorth(t) + 0.5 * t.p] });
     }
     const pool = [...found.values()].sort((a, b) => b.rank[0] - a.rank[0] || b.rank[1] - a.rank[1]);
     const chosen = [];

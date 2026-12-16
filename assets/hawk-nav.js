@@ -154,6 +154,13 @@
   feed.title = "Checking the data…";
   feed.innerHTML = "<i></i>";
   nav.querySelector(".right").appendChild(feed);
+  /* Every page is a fresh load, so without this the dot went dim on each tap
+     and came back seconds later. It opens on the last answer (this tab only)
+     and the check below corrects it. */
+  try {
+    const last = sessionStorage.getItem("hawk.feed");
+    if (last === "ok" || last === "no") feed.classList.add(last);
+  } catch { /* private */ }
   let feedRows = [["", "Checking…"]], feedPop = null;
   const age = (iso) => {
     const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
@@ -187,6 +194,7 @@
     const good = !rows.some((r) => r[0] === "no");
     feed.classList.toggle("ok", good);
     feed.classList.toggle("no", !good);
+    try { sessionStorage.setItem("hawk.feed", good ? "ok" : "no"); } catch { /* private */ }
     feed.title = good ? "Data is working" : "Something is wrong with the data — tap to see";
     feed.setAttribute("aria-label", feed.title);
     paintFeed();

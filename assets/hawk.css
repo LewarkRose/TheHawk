@@ -3692,7 +3692,7 @@ a.btr:hover{background:rgba(242,242,242,.04)}
 /* ---- the data dot in the bar ------------------------------------------- */
 .nav .dfeed{appearance:none;-webkit-appearance:none;border:0;background:none;cursor:pointer;
   padding:8px 4px;line-height:0}
-.nav .dfeed i{display:block;width:9px;height:9px;border-radius:50%;background:var(--faint)}
+.nav .dfeed i{display:block;width:9px;height:9px;border-radius:50%;background:var(--muted)}
 .nav .dfeed.ok i{background:var(--up);box-shadow:0 0 8px var(--up)}
 .nav .dfeed.no i{background:var(--down);box-shadow:0 0 8px var(--down)}
 .dfeedpop{position:absolute;top:calc(100% + 8px);right:0;z-index:5;width:min(300px,calc(100vw - 24px));

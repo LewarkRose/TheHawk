@@ -2291,6 +2291,8 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
         : `for the <b>likeliest ticket</b> it can make`}, up to <i>${AB.maxLegs} legs</i>, picking
       ${AB.picks === "value" ? "the legs <i>Bet365 overprices</i>" : `the <i>${esc(made)}</i>`} —
       each one landing between <i>${band}</i>.${
+        restedMarkets().length ? ` Resting <b>${esc(restedMarkets().join(", "))}</b>: on two of your last
+          three tickets.` : ""}${
         /* NOTHING ABOUT ESTIMATED PRICES IS SAID HERE ANY MORE.
 
            This sentence used to carry a branch for the "Bet365-priced · no
@@ -2819,6 +2821,20 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
      coming back. Cleared whenever a fresh build starts. */
   let abBanned = [];
 
+  /* A market on two of your last three logged tickets sits this one out.
+     Result and double chance are left alone: "favourite first" is a setting of
+     its own. */
+  const restedMarkets = () => {
+    let bets = [];
+    try { bets = JSON.parse(localStorage.getItem("hawk_bets") || "[]"); } catch { /* none */ }
+    const last = bets.map((b) => (b.legs || []).flatMap((l) => (l.hawk && l.hawk.legs) || []))
+      .filter((legs) => legs.length).slice(0, 3);
+    const n = {};
+    for (const legs of last)
+      for (const f of new Set(legs.map((l) => window.HAWK.restFamily(l.market)))) n[f] = (n[f] || 0) + 1;
+    return Object.keys(n).filter((f) => f && f !== "Result" && n[f] >= 2);
+  };
+
   // the settings, in one place, so a swap rebuilds on exactly the same terms
   const abBody = () => ({
     id: String(S.id),
@@ -2828,7 +2844,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
     maxLegs: +AB.maxLegs || 5, focus: AB.focus, picks: AB.picks,
     // a percentage in the settings, a probability to the engine
     minLeg: (+AB.minLeg || 0) / 100,
-    favourite: !!AB.favourite, extras: !!AB.extras,
+    favourite: !!AB.favourite, extras: !!AB.extras, rest: restedMarkets(),
     /* THE "BET365-PRICED · NO PROPS" SWITCH IS GONE. Removed 2026-12-05 at
        Lewzu's ask — "HAWK can give me a player prop if he thinks it is
        great" — and the measurements agree with him twice over.

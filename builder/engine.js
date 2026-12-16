@@ -3855,8 +3855,17 @@
   // So: props go, match markets stay even when HAWK has to estimate the leg.
   const unpricedIds = (e, typed) => Object.values(e.legs)
     .filter((l) => isProp(l) && !(l.bookPrice > 1) && !typed.has(l.id)).map((l) => l.id);
-  const withPriced = (e, body) => (body.priced
-    ? { ...body, banned: [...(body.banned || []), ...unpricedIds(e, new Set(body.typed || []))] } : body);
+  /* NOT THE SAME TICKET AGAIN. `body.rest` names markets the page wants left
+     out this time because recent tickets were full of them; `restFamily` is
+     what counts as one market. Pins are never touched. */
+  const restFamily = (market) => (/corner/i.test(market || "") ? "Corners" : /save/i.test(market || "") ? "Keeper saves"
+    : /result|double chance|handicap/i.test(market || "") ? "Result" : String(market || ""));
+  const withPriced = (e, body) => {
+    const rest = new Set(body.rest || []);
+    const out = [...(rest.size ? Object.values(e.legs).filter((l) => rest.has(restFamily(l.market))).map((l) => l.id) : []),
+                 ...(body.priced ? unpricedIds(e, new Set(body.typed || [])) : [])];
+    return out.length ? { ...body, banned: [...(body.banned || []), ...out] } : body;
+  };
   // The scan's cheap version of 🎯 Auto: one build per target in your own style,
   // best of the three (worth it at Bet365 first, then the likeliest). Scanning
   // dozens of matches can't afford the builder's full search.
@@ -4898,7 +4907,7 @@
   // edge this app's own record says does not predict. priceRows stays on _internals,
   // where it is a debugging handle rather than something the pages read.
 
-  global.HAWK = { LEAGUES, LEAGUE_GROUPS, COMPETITIONS, INTL: [...INTL], MODEL_VERSION, fixtures, match, build, buildOptions, evaluate: evaluateBody, lineups, livePrices, legPrices, setLearning, setTrust, setBookDepth, setEarlyPayout, setPropBook, setAim, propEstimate, propKey, refOff, DEAD_PRICE, REF_TO_B365, h2h, learnKey, liveMatch,
+  global.HAWK = { LEAGUES, LEAGUE_GROUPS, COMPETITIONS, INTL: [...INTL], MODEL_VERSION, fixtures, match, build, buildOptions, evaluate: evaluateBody, lineups, livePrices, legPrices, setLearning, setTrust, setBookDepth, setEarlyPayout, setPropBook, restFamily, setAim, propEstimate, propKey, refOff, DEAD_PRICE, REF_TO_B365, h2h, learnKey, liveMatch,
                   // one definition of "his form disagrees with the chance", shared
                   // by the builder's leg score and the card's verdict
                   formZ, formPenalty, FORM_SOFT_Z, FORM_HARD_Z,

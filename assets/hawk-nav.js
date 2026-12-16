@@ -144,6 +144,69 @@
   // every page: the switch has to be wherever you are when you want it off.
   if (window.HAWKAlerts) window.HAWKAlerts.mountBell(nav.querySelector(".right"));
 
+  /* IS THE DATA WORKING. One dot: green when the last build is recent and
+     every source in it answered AND the live feed answers this browser now;
+     red otherwise. Tap it for which. Gaps that are normal (a few squads with no
+     player stats) are listed but do not turn it red. */
+  const feed = document.createElement("button");
+  feed.type = "button";
+  feed.className = "dfeed";
+  feed.title = "Checking the data…";
+  feed.innerHTML = "<i></i>";
+  nav.querySelector(".right").appendChild(feed);
+  let feedRows = [["", "Checking…"]], feedPop = null;
+  const age = (iso) => {
+    const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+    return !(m >= 0) ? "at an unknown time" : m < 90 ? `${m} min ago` : `${Math.round(m / 60)} hours ago`;
+  };
+  const paintFeed = () => {
+    if (feedPop) feedPop.innerHTML = feedRows.map(([st, text]) => `<p class="${st}">${esc(text)}</p>`).join("");
+  };
+  async function checkFeed() {
+    const get = (url) => fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10000) })
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+    const [meta, live] = await Promise.allSettled([
+      get("../data/meta.json"),
+      get("https://webws.365scores.com/web/games/fixtures/?appTypeId=5&langId=1&competitions=7")]);
+    const rows = [];
+    const add = (ok, text) => rows.push([ok ? "ok" : "no", text]);
+    add(live.status === "fulfilled", live.status === "fulfilled"
+      ? "Live scores and prices: answering" : "Live scores and prices: no answer");
+    const m = meta.status === "fulfilled" && meta.value;
+    if (!m) add(false, "HAWK’s data files: could not be read");
+    else {
+      // the build runs every 2 hours but GitHub often starts it late
+      add(Date.now() - Date.parse(m.generated) < 12 * 3600e3, `Data built ${age(m.generated)}`);
+      for (const [name, s] of Object.entries(m.sources || {}))
+        add(!!s.ok, `${name}: ${s.ok ? "fine" : "failed"}`);
+      const bad = ((m.health || {}).fixtures || {}).leagues_failed || 0;
+      if (bad) add(false, `${bad} league${bad === 1 ? "" : "s"} had no fixtures`);
+      for (const p of (m.problems || []).slice(0, 3)) rows.push(["", p]);
+    }
+    feedRows = rows;
+    const good = !rows.some((r) => r[0] === "no");
+    feed.classList.toggle("ok", good);
+    feed.classList.toggle("no", !good);
+    feed.title = good ? "Data is working" : "Something is wrong with the data — tap to see";
+    feed.setAttribute("aria-label", feed.title);
+    paintFeed();
+  }
+  const shutFeed = () => { if (feedPop) { feedPop.remove(); feedPop = null; } };
+  feed.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (feedPop) return shutFeed();
+    feedPop = document.createElement("div");
+    feedPop.className = "dfeedpop";
+    nav.querySelector(".right").appendChild(feedPop);
+    paintFeed();
+    checkFeed();
+  });
+  addEventListener("click", (e) => { if (feedPop && !feedPop.contains(e.target)) shutFeed(); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") shutFeed(); });
+  checkFeed();
+  setInterval(checkFeed, 10 * 60000);
+
+
   /* HOW TALL THE BAR ACTUALLY IS.
      The bar is fixed and every page clears it with one padding on .hero. That
      padding used to be a guess in CSS, and a guess cannot survive the bar

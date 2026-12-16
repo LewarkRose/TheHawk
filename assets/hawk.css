@@ -3688,3 +3688,18 @@ a.btr:hover{background:rgba(242,242,242,.04)}
   transition:color .25s var(--film),box-shadow .25s var(--film)}
 .slip .askrank:hover,.slip .askrank:focus-visible{color:var(--gold);outline:0;
   box-shadow:0 2px 0 -1px var(--gold)}
+
+/* ---- the data dot in the bar ------------------------------------------- */
+.nav .dfeed{appearance:none;-webkit-appearance:none;border:0;background:none;cursor:pointer;
+  padding:8px 4px;line-height:0}
+.nav .dfeed i{display:block;width:9px;height:9px;border-radius:50%;background:var(--faint)}
+.nav .dfeed.ok i{background:var(--up);box-shadow:0 0 8px var(--up)}
+.nav .dfeed.no i{background:var(--down);box-shadow:0 0 8px var(--down)}
+.dfeedpop{position:absolute;top:calc(100% + 8px);right:0;z-index:5;width:min(300px,calc(100vw - 24px));
+  padding:8px 14px;background:#0d0e13;box-shadow:inset 0 0 0 1px var(--rule);
+  font:400 11px/1.5 var(--mono);color:var(--faint);text-align:left}
+.dfeedpop p{margin:7px 0}
+.dfeedpop p.ok{color:var(--muted)}
+.dfeedpop p.ok::before{content:"● ";color:var(--up)}
+.dfeedpop p.no{color:var(--text)}
+.dfeedpop p.no::before{content:"● ";color:var(--down)}

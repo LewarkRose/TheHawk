@@ -1972,7 +1972,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
   const AB_KEY = "hawk.autobuild";
   const AB_DEF = { target: 4, style: "Balanced", maxLegs: 5, focus: "Mix",
                    // 0 = whatever the style says; anything else raises its floor
-                   picks: "likely", favourite: true, extras: false, cs: false, options: 5, minLeg: 0 };
+                   picks: "likely", favourite: true, extras: false, options: 5, minLeg: 0 };
   let AB = { ...AB_DEF };
   try { AB = { ...AB_DEF, ...JSON.parse(localStorage.getItem(AB_KEY) || "{}") }; } catch { /* defaults */ }
   /* `priced` was a switch here until 2026-12-05 and is remembered in this
@@ -2090,7 +2090,6 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       <div class="tog">
         <button type="button" data-sw="favourite" aria-pressed="${String(!!AB.favourite)}">Favourite first</button>
         <button type="button" data-sw="extras" aria-pressed="${String(!!AB.extras)}">Fouls, tackles, offsides</button>
-        <button type="button" data-sw="cs" aria-pressed="${String(!!AB.cs)}">Corners &amp; saves</button>
       </div>
 
       <!-- The two settling rules, as switches rather than chips — because they
@@ -2815,7 +2814,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
     maxLegs: +AB.maxLegs || 5, focus: AB.focus, picks: AB.picks,
     // a percentage in the settings, a probability to the engine
     minLeg: (+AB.minLeg || 0) / 100,
-    favourite: !!AB.favourite, extras: !!AB.extras, cs: !!AB.cs,
+    favourite: !!AB.favourite, extras: !!AB.extras,
     /* THE "BET365-PRICED · NO PROPS" SWITCH IS GONE. Removed 2026-12-05 at
        Lewzu's ask — "HAWK can give me a player prop if he thinks it is
        great" — and the measurements agree with him twice over.

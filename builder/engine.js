@@ -2821,6 +2821,7 @@
   // genuinely contradictory and leaves ordinary mild negative correlation --
   // a favourite plus overs, say -- completely alone.
   const COHERENCE_DROP = 0.05;
+  const stackFamily = (l) => (/corner/i.test(l.market || "") ? "corners" : /save/i.test(l.market || "") ? "saves" : null);
   function autoBuild(legs, target, style = "Balanced", maxLegs = 10, locked = [], banned = new Set(), favourite = true, focus = "Mix", extras = false, picks = "likely", known = new Set(), minLeg = 0) {
     /* `minLeg` RAISES the style's floor and never lowers it. The three styles
        offer 72, 55 and 35 per cent, so "every leg at least 60" was a sentence
@@ -3018,6 +3019,11 @@
         let considered = 0, second = null;
         for (const leg of all) {
           if (chosen.includes(leg.id) || banned.has(leg.id) || groups.has(leg.group) || leg.low_data || (leg.extra && !extras)) continue;
+          /* At most one corners leg and one keeper-saves leg on a ticket.
+             Every market stays open; they just don't pile up. Asked for on
+             16 Dec 2026. Pins count towards the one but are never removed. */
+          const fam = stackFamily(leg);
+          if (fam && chosen.some((i) => stackFamily(legs[i]) === fam)) continue;
           if (noResult && leg.group === "result") continue;   // Stats: the match has to carry it
           if (!hasPrice(leg) && !allowed(leg)) continue;
           if (want && leg.kind !== want) continue;
@@ -3843,17 +3849,8 @@
   // So: props go, match markets stay even when HAWK has to estimate the leg.
   const unpricedIds = (e, typed) => Object.values(e.legs)
     .filter((l) => isProp(l) && !(l.bookPrice > 1) && !typed.has(l.id)).map((l) => l.id);
-  /* Corners and keeper saves are left out of HAWK's own picks unless asked
-     for. Not a calibration fix: over the bet log they landed close to what
-     HAWK said (corners 65.2% v 66.9%, saves 72.7% v 74.8%). Asked for on
-     16 Dec 2026 because they were on too many tickets. Pins and legs added
-     by hand are untouched. */
-  const cornerSaveIds = (legs) => Object.values(legs).filter((l) => /corner|save/i.test(l.market || "")).map((l) => l.id);
-  const withPriced = (e, body) => {
-    const out = [...(body.cs ? [] : cornerSaveIds(e.legs)),
-                 ...(body.priced ? unpricedIds(e, new Set(body.typed || [])) : [])];
-    return out.length ? { ...body, banned: [...(body.banned || []), ...out] } : body;
-  };
+  const withPriced = (e, body) => (body.priced
+    ? { ...body, banned: [...(body.banned || []), ...unpricedIds(e, new Set(body.typed || []))] } : body);
   // The scan's cheap version of 🎯 Auto: one build per target in your own style,
   // best of the three (worth it at Bet365 first, then the likeliest). Scanning
   // dozens of matches can't afford the builder's full search.
@@ -4192,7 +4189,7 @@
         }
         if (alts.length) monster.results.push({ ...info, ...alts[0], alts, upset: json.upset });
       } else {
-        const t = autoBuild(e.legs, 1e6, params.style, params.perMatch, [], new Set(params.cs ? [] : cornerSaveIds(e.legs)), true, params.focus, params.extras);
+        const t = autoBuild(e.legs, 1e6, params.style, params.perMatch, [], new Set(), true, params.focus, params.extras);
         if (t.legs.length) monster.results.push({ ...info, legs: t.legs.map((r) => legSummary(e, json, r.id)), p: t.p, fair: t.fair,
                                                   bookPrice: null, ratio: null, upset: json.upset });
       }

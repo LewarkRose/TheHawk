@@ -1970,7 +1970,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
      HAWK picks the legs, the existing slip prices them. Settings are the
      old builder's, under the same names, and are remembered. */
   const AB_KEY = "hawk.autobuild";
-  const AB_DEF = { target: 2, style: "Balanced", maxLegs: 2, v: 4, focus: "Mix",
+  const AB_DEF = { target: 2.25, style: "Balanced", maxLegs: 3, v: 3, focus: "Mix",
                    // 0 = whatever the style says; anything else raises its floor
                    picks: "likely", favourite: true, extras: false, options: 5, minLeg: 60 };
   let AB = { ...AB_DEF };
@@ -1987,9 +1987,9 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
     const saved = JSON.parse(localStorage.getItem(AB_KEY) || "null");
     if (saved && !(saved.v >= 2)) Object.assign(AB, { target: 2.25, maxLegs: 3 });
     // every leg 60% or better, once; "Every leg at least" changes it back
-    if (saved && !(saved.v >= 3)) Object.assign(AB, { minLeg: 60 });
-    // two legs, asked for on 16 Dec 2026
-    if (saved && saved.v !== 4) Object.assign(AB, { target: 2, maxLegs: 2, v: 4 });
+    // v4 was two legs, taken back the same day
+    if (saved && saved.v === 4) Object.assign(AB, { target: 2.25, maxLegs: 3, v: 3 });
+    if (saved && saved.v !== 3 && saved.v !== 4) Object.assign(AB, { minLeg: 60, v: 3 });
   } catch { /* defaults */ }
   const abSave = () => { try { localStorage.setItem(AB_KEY, JSON.stringify(AB)); } catch { /* private */ } };
 

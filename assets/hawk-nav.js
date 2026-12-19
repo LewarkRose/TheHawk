@@ -169,6 +169,20 @@
   const paintFeed = () => {
     if (feedPop) feedPop.innerHTML = feedRows.map(([st, text]) => `<p class="${st}">${esc(text)}</p>`).join("");
   };
+  /* The names in the list say what you would lose, not which website it comes
+     from. The build writes its notes in its own words, so they are translated
+     here; anything not listed is shown as written, with the site names softened. */
+  const SOURCE = { "365Scores": "Fixtures and match stats", "football-data": "Past results and prices", "player stats": "Player stats" };
+  const plain = (t) => {
+    let m;
+    if ((m = /^no player stats at all for (\d+) of/.exec(t))) return `${m[1]} teams have no player data`;
+    if ((m = /^365Scores fixtures unavailable for ([^—]+?)( —.*)?$/.exec(t))) return `${m[1]}: matches missing${m[2] ? " (showing the last known)" : ""}`;
+    if ((m = /^player history still filling in — (\d+)/.exec(t))) return `Player history still filling in (${m[1]} matches to go)`;
+    if ((m = /^365Scores gave no player stats for (\d+) of/.exec(t))) return `${m[1]} matches had no player stats`;
+    if (/^football-data didn't answer|^no football-data ratings/.test(t)) return "Some past results and prices are missing";
+    if ((m = /^365Scores gave no competitor ids: (.+)/.exec(t))) return `Team ids missing: ${m[1]}`;
+    return t.replace(/365Scores/g, "the match feed").replace(/football-data/g, "the results feed");
+  };
   async function checkFeed() {
     const get = (url) => fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10000) })
       .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
@@ -178,17 +192,17 @@
     const rows = [];
     const add = (ok, text) => rows.push([ok ? "ok" : "no", text]);
     add(live.status === "fulfilled", live.status === "fulfilled"
-      ? "Live scores and prices: answering" : "Live scores and prices: no answer");
+      ? "Live scores: working" : "Live scores: not working");
     const m = meta.status === "fulfilled" && meta.value;
     if (!m) add(false, "HAWK’s data files: could not be read");
     else {
       // the build runs every 2 hours but GitHub often starts it late
-      add(Date.now() - Date.parse(m.generated) < 12 * 3600e3, `Data built ${age(m.generated)}`);
+      add(Date.now() - Date.parse(m.generated) < 12 * 3600e3, `Updated ${age(m.generated)}`);
       for (const [name, s] of Object.entries(m.sources || {}))
-        add(!!s.ok, `${name}: ${s.ok ? "fine" : "failed"}`);
+        add(!!s.ok, `${SOURCE[name] || name}: ${s.ok ? "working" : "not working"}`);
       const bad = ((m.health || {}).fixtures || {}).leagues_failed || 0;
-      if (bad) add(false, `${bad} league${bad === 1 ? "" : "s"} had no fixtures`);
-      for (const p of (m.problems || []).slice(0, 3)) rows.push(["", p]);
+      if (bad) add(false, `${bad} league${bad === 1 ? "" : "s"} missing their matches`);
+      for (const p of (m.problems || []).slice(0, 3)) rows.push(["", plain(p)]);
     }
     feedRows = rows;
     const good = !rows.some((r) => r[0] === "no");

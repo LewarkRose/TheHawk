@@ -21,6 +21,7 @@ import * as ESPN from "./espn.mjs";
 import * as UEFA from "./uefa.mjs";
 import * as Archive from "./archive.mjs";
 import * as BookDepth from "./bookdepth.mjs";
+import * as Exchange from "./exchange.mjs";
 import { closingChanceFor, closingChancesAll } from "./grade-demargin.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -1861,6 +1862,9 @@ for (const [id, pr] of Object.entries(state.pending)) {
     // d2 rides along so the per-match archive row can carry an error bar too
     clv: ccN ? { n: ccN, hawk: r3(ccHawk), market: r3(ccMkt), d2: r3(ccD2) } : null,
     upset: upset && upset.level ? upset.level : null,
+    // The exchange's 1X2 and Over/Under 2.5 at the last run before kick-off, so
+    // "does HAWK beat the exchange" can be answered from the archive alone.
+    ...(pr.exch ? { exch: pr.exch } : {}),
   });
   // The cross-checks, each in its own try/catch: they are readers, and nothing
   // they do may cost a match its grade — one source being down must not take the
@@ -1880,6 +1884,26 @@ for (const [id, pr] of Object.entries(state.pending)) {
 const depth = (state.bookDepth && state.bookDepth.ver === BookDepth.DEPTH_VERSION)
   ? state.bookDepth : BookDepth.newDepth();
 let depthFolded = 0;
+
+// The exchange price for every match about to be predicted, taken once up front
+// so Smarkets is asked in a few batches rather than once a match. Recording only:
+// a failure here costs the exchange column and nothing else.
+const exchSm = new Map();
+let exchFx = {};
+try {
+  exchFx = (JSON.parse(await readFile(path.join(ROOT, "data", "fixtures.json"), "utf8")) || {}).fixtures || {};
+  const items = [];
+  for (const league of HAWK.LEAGUES) {
+    let list = [];
+    try { list = await HAWK.fixtures(league); } catch { continue; }
+    for (const f of list) {
+      const ko = Date.parse(f.kickoff);
+      if (ko > now && ko - now <= PREDICT_AHEAD_H * 3600e3) items.push({ id: String(f.id), home: f.home, away: f.away, kickoff: f.kickoff });
+    }
+  }
+  for (const [id, v] of await Exchange.smarkets(items)) exchSm.set(id, v);
+  console.log(`[grade] exchange: smarkets priced ${exchSm.size} of ${items.length} upcoming matches`);
+} catch (e) { console.warn(`[grade] exchange prices skipped: ${e.message}`); }
 
 // 2. Save HAWK's chances for matches kicking off soon (the latest run before
 // kick-off wins, so lineups and prices are as fresh as possible).
@@ -1960,6 +1984,12 @@ for (const league of HAWK.LEAGUES) {
                  ...(m.probs.mix && m.probs.mix.market != null ? { w: r3(m.probs.mix.market) } : {}),
                  ...(m.probs.mix && m.probs.mix.ignored ? { ignored: true } : {}) },
         ...(builders.length ? { builders } : {}),
+        // What the exchanges were offering when this was saved; the latest run
+        // before kick-off wins, same as everything else here. See exchange.mjs.
+        ...(() => {
+          const bf = Exchange.betfair(exchFx[String(f.id)]), sm = exchSm.get(String(f.id)) || null;
+          return bf || sm ? { exch: { ...(bf ? { bf } : {}), ...(sm ? { sm } : {}) } } : {};
+        })(),
       };
       predicted++;
     } catch (e) { console.warn(`skipped ${f.home} v ${f.away}: ${e.message}`); }

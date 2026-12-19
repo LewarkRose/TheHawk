@@ -2089,8 +2089,8 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
     $("#abSet").innerHTML = aim;
     $("#abCtl").innerHTML = `<div class="cwrap">
       ${chips("style", [["Banker", "Safe"], ["Balanced", "Mixed"], ["Punchy", "Bold"]])}
-      ${chips("focus", [["Mix", "Mix"], ["Players", "Players"], ["Match", "Match"],
-                        ["Stats", "No result"]], "No result leg bans the result market, so goals, cards and corners carry it")}
+      ${chips("focus", [["Mix", "Mix"], ["Players", "Players"], ["Match", "No player props"],
+                        ["Stats", "No result"]], "No player props keeps every leg a match market: result, goals, corners, cards. No result leg bans the result market, so goals, cards and corners carry it")}
       ${chips("picks", [["likely", "Most likely"], ["value", "Overpriced"]])}
       ${chips("minLeg", [["0", "Style's own"], ["55", "55%"], ["60", "60%"], ["65", "65%"], ["70", "70%"]],
         "Read off the chance WITH the rest of the ticket, not the leg on its own. "

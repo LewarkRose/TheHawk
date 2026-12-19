@@ -2265,18 +2265,52 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       const rate = (r) => Math.min(1, r.back);
       const best = live.length ? live.reduce((a, r) =>
         (rate(r) > rate(a) || (rate(r) === rate(a) && r.p > a.p) ? r : a)) : null;
-      box.innerHTML = `<div class="rhead"><span>Ask for</span><span>Legs</span><span>Lands</span><span>Back per €1</span></div>`
-        + rows.map((r) => {
+      /* THE BEST ONE IS CHOSEN FOR YOU, ONCE PER MATCH. "Cheapest" is the rung that
+         keeps the most of every euro, so it is where the build should start; the
+         ladder used to name it and leave you to find it and tap it. A one-leg
+         build is skipped (a "straight" single is not the ticket anyone asks this
+         page for), and so is the rung you are already on. Only once a match: tap
+         another rung and it stays where you put it. */
+      if (abAutoFor !== S.id) {
+        const pool = live.filter((r) => r.legs >= 2 && !r.short);
+        const top = pool.length ? pool.reduce((a, r) =>
+          (rate(r) > rate(a) || (rate(r) === rate(a) && r.p > a.p) ? r : a)) : null;
+        // only counts once there was something to choose from: a first paint
+        // before the match is read has no builds and must not use the turn up
+        if (top) {
+          abAutoFor = S.id;
+          if (Math.abs((+AB.target || 0) - top.rung) > 0.001) {
+            AB.target = top.rung; abSave(); abOpts = []; abAt = 0; abControls();
+            return;
+          }
+        }
+      }
+      // the one the tick and the label mean: best among the real tickets
+      const pick = live.filter((r) => r.legs >= 2 && !r.short)
+        .reduce((a, r) => (!a || rate(r) > rate(a) || (rate(r) === rate(a) && r.p > a.p) ? r : a), null) || best;
+      const byLegs = abLadderView === "legs";
+      const order = byLegs
+        ? [...rows].sort((a, b) => (a.legs || 99) - (b.legs || 99) || (a.rung || 0) - (b.rung || 0))
+        : rows;
+      let lastLegs = null;
+      box.innerHTML = `<div class="rswitch" role="group" aria-label="Order the ladder">
+          <button type="button" data-lview="price" class="${byLegs ? "" : "on"}">By price</button>
+          <button type="button" data-lview="legs" class="${byLegs ? "on" : ""}">By legs</button></div>
+        <div class="rhead"><span>Pays at least</span><span>Legs</span><span>Chance</span><span>You keep per €1</span></div>`
+        + order.map((r) => {
+            const head = byLegs && r.legs && r.legs !== lastLegs
+              ? `<div class="rgrp">${plural(r.legs, "leg")}</div>` : "";
+            if (byLegs && r.legs) lastLegs = r.legs;
             const on = r.rung ? Math.abs(here - r.rung) < 0.051 : here === 0;
-            if (r.out) return `<div class="rrow off"><b>${r.rung ? `${r.rung.toFixed(2)}+` : "Any"}</b><i>—</i><i>—</i><i>nothing fits</i></div>`;
-            if (r.short) return `<div class="rrow off"><b>${r.rung.toFixed(2)}+</b><i>—</i><i>—</i><i>can't reach it in ${
+            if (r.out) return head + `<div class="rrow off"><b>${r.rung ? `${r.rung.toFixed(2)}+` : "Any"}</b><i>—</i><i>—</i><i>nothing fits</i></div>`;
+            if (r.short) return head + `<div class="rrow off"><b>${r.rung.toFixed(2)}+</b><i>—</i><i>—</i><i>can't reach it in ${
               plural(+AB.maxLegs || 5, "leg")}</i></div>`;
-            return `<button type="button" class="rrow${on ? " on" : ""}${best === r ? " best" : ""}"
+            return head + `<button type="button" class="rrow${on ? " on" : ""}${pick === r ? " best" : ""}"
               data-aim="${r.rung}" aria-pressed="${String(on)}"
               title="${plural(r.legs, "leg")} at about ${odds(r.b)} · HAWK makes it ${pct(r.p, 0)} · €${
               Math.min(1, r.back).toFixed(2)} back for every €1 staked">
               <b>${r.rung ? `${r.rung.toFixed(2)}+` : "Any"}</b><i>${r.legs}</i><i>${pct(r.p, 0)}</i><i>€${
-              Math.min(1, r.back).toFixed(2)}${best === r ? ` <s>cheapest</s>` : ""}</i></button>`;
+              Math.min(1, r.back).toFixed(2)}${pick === r ? ` <s>best</s>` : ""}</i></button>`;
           }).join("");
     };
     if (now) run(); else abCostTimer = setTimeout(run, 140);
@@ -2383,6 +2417,9 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
      times — and 1.75 and 2.25 take their place. The slider still goes to 25
      for anything the ladder does not name. */
   const AB_RUNGS = [1.5, 1.75, 2, 2.25, 2.5, 3, 4, 5];
+  // which match the best rung was last picked for, and how the ladder is ordered
+  let abAutoFor = null;
+  let abLadderView = (() => { try { return localStorage.getItem("hawk.ladderView") === "legs" ? "legs" : "price"; } catch { return "price"; } })();
 
   function abShow(t, nth) {
     if (!t || !t.legs || !t.legs.length) {
@@ -2671,11 +2708,17 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
      bookmaker price gets no price line rather than a row of dashes. */
   function abWhy(l, i, n) {
     const fair = l.fair > 1 ? l.fair : (l.p > 0 ? 1 / l.p : 0);
-    const lines = [];
+    /* THE CARD SHOWS WHAT YOU NEED AND FOLDS THE REST. The three numbers above
+       already carry the chance, the price, the move and the fair odds, so the
+       lines that only repeated them were five rows of the same thing. What stays
+       open is what the numbers cannot say: why HAWK likes it, an estimated price,
+       a leg you pinned. Everything else is one tap away under "More detail". */
+    const lines = [], more = [];
+    const add = (show, html) => (show ? lines : more).push(html);
 
     // 1. the chance, and what Early Payout adds to it
     const epAdds = l.ep && l.pNoEp != null && l.p > l.pNoEp ? l.p - l.pNoEp : 0;
-    lines.push(`<li><i>📊</i><span>HAWK makes it <b>${pct(l.pNoEp != null && epAdds ? l.pNoEp : l.p, 0)}</b>${
+    add(!!epAdds, `<li><i>📊</i><span>HAWK makes it <b>${pct(l.pNoEp != null && epAdds ? l.pNoEp : l.p, 0)}</b>${
       epAdds ? `, plus ${pct(epAdds, 1)} from Early Payout (paid once that side goes two goals up)
                 = <b>${pct(l.p, 0)}</b>` : ""}.</span></li>`);
 
@@ -2683,7 +2726,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
     //     this is the model's own read, and it is the reason the chance above
     //     is what it is.
     const reason = abReason(l);
-    if (reason) lines.push(`<li><i>🧠</i><span>${reason}</span></li>`);
+    if (reason) add(true, `<li><i>🧠</i><span>${reason}</span></li>`);
 
     // 2. why it is in this position, and — when autoBuild recorded it — why
     //    THIS leg rather than one of the other forty. Every other line on this
@@ -2699,7 +2742,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       // never reads it. This line claimed it did. San Jose v Houston on 25 Nov
       // had the radar at its LOWEST reading, level 0, and the card still said
       // it was live. Say what the code actually does.
-      lines.push(`<li><i>🥇</i><span>${w.seed === "underdog"
+      add(false, `<li><i>🥇</i><span>${w.seed === "underdog"
         ? `Opened on the <b>underdog</b>: better than even money on its own, and ${esc(S.book)}
            prices it${w.edge ? ` <b>${(w.edge * 100).toFixed(1)} points</b>` : ""} closer to what HAWK
            thinks it is worth than ${w.over ? `\u201c${esc(w.over)}\u201d` : "the favourite's leg"} —
@@ -2723,7 +2766,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       // Nothing chose it but you. Read off the pin rather than off the build,
       // so it survives a re-price -- which drops every `why` on the ticket.
       const mine = !w && abKept.includes(l.id);
-      lines.push(`<li><i>${mine ? "📌" : "🔗"}</i><span>${mine
+      add(!!mine, `<li><i>${mine ? "📌" : "🔗"}</i><span>${mine
         ? `<b>Your leg.</b> You pinned it, so the rest of the ticket was built around it and
            priced with it.${pull}`
         : i === 0
@@ -2738,7 +2781,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       // says so rather than dressing itself up as analysis.
       const how = w.criterion === "value" ? `how far ${esc(S.book)}'s price sits above what it is worth`
                                           : "how likely it leaves the whole ticket to land";
-      lines.push(`<li><i>🥇</i><span>${w.considered <= 1
+      add(w.pass > 0 || w.trust < 1 || w.form < 1, `<li><i>🥇</i><span>${w.considered <= 1
         ? `The only leg that still fitted at this point in the ticket.`
         : `Picked ${w.over ? `over \u201c${esc(w.over)}\u201d ` : ""}from <b>${w.considered}</b> legs that
            fitted here, on ${how}.`}${
@@ -2750,7 +2793,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
     // 3. the price against what HAWK thinks it is worth
     if (l.bookPrice > 1 && fair > 1) {
       const off = 100 * (l.bookPrice / fair - 1);
-      lines.push(`<li><i>🔢</i><span>${esc(S.book)} <b>${odds(l.bookPrice)}</b> vs HAWK's fair
+      add(off >= 0, `<li><i>🔢</i><span>${esc(S.book)} <b>${odds(l.bookPrice)}</b> vs HAWK's fair
         ${odds(fair)} — ${off >= 0 ? `<b class="up">${off.toFixed(0)}% more</b> than it is worth, which is rare`
           : `${Math.abs(off).toFixed(0)}% less than it is worth, normal for a builder leg`}.</span></li>`);
     } else if (l.refPrice > 1 && window.HAWK && HAWK.refOff && !HAWK.refOff(l)
@@ -2769,19 +2812,19 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
          (8b20004), and `hasPrice()` in the same engine has always been
          `bookPrice > 1 || (refPrice > 1 && !refOff(leg))`. Any new test for
          "does this leg have a price" reads hasPrice, never bookPrice. */
-      lines.push(`<li><i>🔢</i><span>${esc(S.book)} don't publish a price for this one, so the
+      add(true, `<li><i>🔢</i><span>${esc(S.book)} don't publish a price for this one, so the
         slip prices it off ${esc(l.refBook || "Unibet")}'s <b>${odds(l.refPrice)}</b>, marked up to
         <b>${odds(HAWK.propEstimate(l))}</b> for ${esc(S.book)} — a real bookmaker's number, not
         HAWK's ${odds(fair)}.</span></li>`);
     } else {
-      lines.push(`<li><i>🔢</i><span>No ${esc(S.book)} price in the feed for this one, so HAWK's
+      add(true, `<li><i>🔢</i><span>No ${esc(S.book)} price in the feed for this one, so HAWK's
         ${odds(fair)} is doing the pricing and the ticket's total is partly a guess.</span></li>`);
     }
 
     // 4. which way the money has moved since the market opened
     if (l.bookPrice > 1 && l.bookOpen > 1 && Math.abs(l.bookOpen - l.bookPrice) > 0.01) {
       const shortened = l.bookPrice < l.bookOpen;
-      lines.push(`<li><i>${shortened ? "📉" : "📈"}</i><span>${esc(S.book)} moved it
+      add(false, `<li><i>${shortened ? "📉" : "📈"}</i><span>${esc(S.book)} moved it
         ${odds(l.bookOpen)} → <b>${odds(l.bookPrice)}</b>: money has come
         ${shortened ? "for it" : "against it"}.${
         shortened && l.bookPrice < fair ? " HAWK thinks it has gone too far." : ""}</span></li>`);
@@ -2818,7 +2861,8 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
           <div class="s">HAWK's price</div></div>
       </div>
       ${lineStep(l)}
-      <ul class="lines">${lines.join("")}</ul></li>`;
+      ${lines.length ? `<ul class="lines">${lines.join("")}</ul>` : ""}
+      ${more.length ? `<details class="wmore"><summary>More detail</summary><ul class="lines">${more.join("")}</ul></details>` : ""}</li>`;
   }
 
   let abOpts = [], abAt = 0;
@@ -3640,6 +3684,13 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       return;
     }
 
+    const lview = e.target.closest("[data-lview]");
+    if (lview) {
+      abLadderView = lview.dataset.lview;
+      try { localStorage.setItem("hawk.ladderView", abLadderView); } catch { /* private */ }
+      abAimCost(true);
+      return;
+    }
     // a preset rung on the target price
     const aimBtn = e.target.closest("[data-aim]");
     if (aimBtn) {

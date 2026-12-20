@@ -129,6 +129,10 @@ COMPETITIONS = {
     "EFL Cup": dict(cup=True, s365=9, fd=("E0", "E1", "E2", "E3"), pm="10230"),
     "Copa del Rey": dict(cup=True, s365=13, fd=("SP1", "SP2"), pm="10316"),
     "Coppa Italia": dict(cup=True, s365=20, fd=("I1", "I2"), pm="10287"),
+    # The Italian Super Cup, added 2026-12-20 (Inter v Lazio, 22 Dec). Serie A
+    # clubs only, so Serie A ratings cover it. Usually played at a neutral ground, which
+    # HAWK does not model, so the home side's edge is a shade generous.
+    "Supercoppa Italiana": dict(cup=True, s365=23, fd=("I1",), pm=None),
     "DFB-Pokal": dict(cup=True, s365=28, fd=("D1", "D2"), pm="10317"),
     "Coupe de France": dict(cup=True, s365=37, fd=("F1", "F2"), pm="10315"),
     # Rest of the world

@@ -43,7 +43,7 @@
     // Those clubs still arrive through the domestic cups, which resolve them via
     // _CUP_ONLY_SH in engine/sources.py; this list is only what HAWK SHOWS.
     { key: "second", name: "Second tier", icon: "🥈", ids: { "Championship": 1 } },
-    { key: "cups", name: "Cups", icon: "🏅", ids: { "FA Cup": 8, "EFL Cup": 9, "Copa del Rey": 13, "Coppa Italia": 20, "DFB-Pokal": 28, "Coupe de France": 37,
+    { key: "cups", name: "Cups", icon: "🏅", ids: { "FA Cup": 8, "EFL Cup": 9, "Copa del Rey": 13, "Coppa Italia": 20, "Supercoppa Italiana": 23, "DFB-Pokal": 28, "Coupe de France": 37,
         // Malta's cup, added 2026-11-01 — the one place the Challenge League
         // clubs are reachable, since that league is not in the feed at all.
         "Maltese FA Trophy": 6248 } },
@@ -839,7 +839,7 @@
   const KAMBI = "https://eu-offering-api.kambicdn.com/offering/v2018/ub", KAMBI_Q = "lang=en_GB&market=GB", REF_BOOK = "Unibet";
   const KAMBI_PATH = {
     "Premier League": "england", "Championship": "england", "FA Cup": "england", "EFL Cup": "england",
-    "La Liga": "spain", "Copa del Rey": "spain", "Serie A": "italy", "Coppa Italia": "italy",
+    "La Liga": "spain", "Copa del Rey": "spain", "Serie A": "italy", "Coppa Italia": "italy", "Supercoppa Italiana": "italy",
     "Bundesliga": "germany", "DFB-Pokal": "germany", "Ligue 1": "france", "Coupe de France": "france",
     "Champions League": "champions_league", "Europa League": "europa_league", "Conference League": "conference_league",
     "Eredivisie": "netherlands", "Liga Portugal": "portugal", "Scottish Premiership": "scotland", "Belgian Pro League": "belgium",

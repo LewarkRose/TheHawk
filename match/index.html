@@ -151,6 +151,18 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
           page is priced from.</p>
       </div>
 
+<!-- LINEUPS, FIRST. The pitch used to sit sixth, under the matchup, the insights, the radar,
+     the score grid and team news. It is the part you open a match to look at, and the strip
+     above it says in one line whether HAWK had what it needed to price this game. -->
+<details class="sub fold" id="luWrap" data-fold="lineups" data-open-default hidden>
+  <summary><div class="wrap"><div class="lede"><h3><span class="emj">👕</span>Lineups</h3><span class="n" id="luN"></span><span class="mk-t"></span></div></div></summary>
+
+  <div class="wrap">
+    <div class="lucheck" id="luCheck"></div>
+    <div id="lineups"></div>
+  </div>
+</details>
+
 <!-- THE MATCHUP. Every expected number on this page is one side's attack
      strength times the other's defence, and the page has only ever been shown
      the product. 2.6 goals between a strong attack and a strong defence is a
@@ -230,14 +242,6 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
   <summary><div class="wrap"><div class="lede"><h3><span class="emj">🩹</span>Team news</h3><span
     class="n" id="newsN"></span><span class="mk-t"></span></div></div></summary>
   <div class="wrap"><div id="teamnews"></div></div>
-</details>
-
-<details class="sub fold" id="luWrap" data-fold="lineups" data-open-default hidden>
-  <summary><div class="wrap"><div class="lede"><h3><span class="emj">👕</span>Lineups</h3><span class="n" id="luN"></span><span class="mk-t"></span></div></div></summary>
-
-  <div class="wrap">
-    <div id="lineups"></div>
-  </div>
 </details>
 
 <details class="sub fold" id="l5Wrap" data-fold="last5" hidden>
@@ -1561,6 +1565,23 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
     if (!window.HAWKLineups.render($("#lineups"), m, { gameId: S.id, tap: true })) return;
     const lu = m.lineups || { home: {}, away: {} };
     const confirmed = lu.home.status === "Confirmed" && lu.away.status === "Confirmed";
+    /* WHAT HAWK HAD TO WORK WITH, in four ticks. Each is read off the match it
+       already holds, so a tick can never disagree with the block it summarises:
+       a hollow one means the thing is missing or still a guess. */
+    {
+      const tick = (ok, text) => `<span class="${ok ? "ok" : "q"}"><i>${ok ? "✓" : "○"}</i>${text}</span>`;
+      const miss = m.missing || {};
+      const absent = ["home", "away"].reduce((n, k) => n + ((miss[k] || []).length), 0);
+      const priced = (m.legs || []).filter((l) => l.bookPrice > 1).length;
+      const ppl = [...((m.players || {}).home || []), ...((m.players || {}).away || [])];
+      const have = ppl.filter((p) => p && p.has_data).length;
+      $("#luCheck").innerHTML = [
+        tick(confirmed, confirmed ? "Lineups confirmed" : "Lineups not confirmed"),
+        tick(true, absent ? `${absent} absent listed` : "No absences listed"),
+        tick(priced > 0, priced ? `${esc(S.book)} prices on ${priced}` : `No ${esc(S.book)} prices yet`),
+        tick(ppl.length > 0 && have === ppl.length, ppl.length ? `Player history ${have} of ${ppl.length}` : "No player history"),
+      ].join("");
+    }
     $("#luN").textContent = confirmed ? "confirmed"
       : (lu.home.guess || lu.away.guess) ? "HAWK's guess" : "predicted";
     $("#luWrap").hidden = false;

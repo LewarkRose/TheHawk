@@ -3716,3 +3716,8 @@ a.btr:hover{background:rgba(242,242,242,.04)}
 .dfeedpop p.ok::before{content:"● ";color:var(--up)}
 .dfeedpop p.no{color:var(--text)}
 .dfeedpop p.no::before{content:"● ";color:var(--down)}
+/* the strip above the lineups pitch: four ticks for what HAWK had to work with */
+.lucheck{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 14px;font:400 12px/1.3 var(--sans);color:var(--muted)}
+.lucheck i{font-style:normal;margin-right:6px;color:var(--gold)}
+.lucheck .q{color:var(--faint)}
+.lucheck .q i{color:var(--faint)}

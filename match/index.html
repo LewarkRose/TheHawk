@@ -394,7 +394,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
   /* The same grouping the old builder uses, so a market sits in the same place
      on both. Copied rather than imported: it describes layout, not pricing. */
   const CATEGORIES = {
-    "Result": ["Full Time Result", "Double Chance", "Win to Nil", "Winning Margin", "Handicap", "Correct Score", "First Team to Score"],
+    "Result": ["Full Time Result", "To Qualify", "To Lift Trophy", "Double Chance", "Win to Nil", "Winning Margin", "Handicap", "Correct Score", "First Team to Score"],
     "Goals": ["Total Goals", "Both Teams to Score", "Team Goals", "Clean Sheet"],
     "Halves": ["1st Half Result", "1st Half Goals", "2nd Half Result", "2nd Half Goals"],
     "Corners, cards & SoT": ["Corners", "Team Corners", "Most Corners", "Total Cards", "Team Cards", "Match Shots on Target"],
@@ -2674,7 +2674,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       return `HAWK expects <b>${n1(sum(X.goals))}</b> goals in the match; the half is taken from the
         simulation of it, not from a line of its own.`;
 
-    if (/Result|Double Chance|Draw No Bet|Both Teams|Clean Sheet|Win to Nil|Handicap|Correct Score|Winning Margin|First Team to Score|To Qualify/.test(mk)) {
+    if (/Result|Double Chance|Draw No Bet|Both Teams|Clean Sheet|Win to Nil|Handicap|Correct Score|Winning Margin|First Team to Score|To Qualify|To Lift Trophy/.test(mk)) {
       const f = m.form || {}, T = m.table || {};
       const place = (k, side2) => (T[k] && T[k].position
         ? `${nm(side2)} ${T[k].position}${["th","st","nd","rd"][(T[k].position % 100 - 20) % 10] || ["th","st","nd","rd"][T[k].position % 100] || "th"} on ${T[k].points}` : null);

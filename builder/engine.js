@@ -1309,6 +1309,15 @@
     let quotes = dedupeQuotes([...quotes365, ...((meta && meta.uk) || [])]);
     if (pm) quotes.push({ book: "Polymarket", type: 1, market: "Full Time Result", value: "", source: "Polymarket",
                           prices: { 1: 1 / pm.home, X: 1 / pm.draw, 2: 1 / pm.away } });
+    /* A FINAL HAS NO "TO QUALIFY". Bet365 prices the one-off Super Cup final as
+       "To Lift Trophy" -- 365Scores line type 40, Inter 1.44 / Lazio 2.62 on
+       22 Dec 2026 -- not as To Qualify (39). It is the same question, who goes
+       through when extra time and penalties count, with the same two options,
+       so the type-40 prices are copied under 39 when 39 is absent and every
+       To Qualify leg, price and settlement works unchanged. `lift` only picks
+       the wording. */
+    const lift = !quotes.some((q) => q.type === 39) && quotes.some((q) => q.type === 40 && q.book === PRICE_BOOK);
+    if (lift) for (const q of quotes.filter((x) => x.type === 40)) quotes.push({ ...q, type: 39, market: "To Qualify" });
     const cons = consensus(quotes);
     // priceBookMissing only ever asked whether the book is in the feed AT ALL,
     // which is yes for every league HAWK carries. This is the other half of the
@@ -1430,7 +1439,7 @@
       // "Live" on a game that ended three hours ago. statusGroup 4 is 365Scores'
       // own word for finished. inPlay is left alone because other callers read it.
       finished: game.statusGroup === 4,
-      quotes, cons, polymarket: pm, lineups, confirmed, espn, mfaXi, lineupCheck, detail, table, form: { home: formH, away: formA }, recentForm: { home: recentH, away: recentA },
+      quotes, cons, lift, polymarket: pm, lineups, confirmed, espn, mfaXi, lineupCheck, detail, table, form: { home: formH, away: formA }, recentForm: { home: recentH, away: recentA },
       referee: { name: refName, avg: refAvg, games: refGames, source: refSource, factor: refFactor },
       // The fixture's name when it is a derby, else null. Carried so the card can
       // say why the card lines moved, and so grading can score derby matches apart.
@@ -2013,8 +2022,9 @@
       const [ah, aa] = preAgg(an.detail, home), pH = mean(mask(n, (s) => hg[s] > ag[s])), pA = mean(mask(n, (s) => ag[s] > hg[s]));
       const share = etShare(pH, pA), coin = (s) => ((s * 2654435761) % 1000) / 1000 < share;
       const homeThrough = mask(n, (s) => ah + hg[s] > aa + ag[s] || (ah + hg[s] === aa + ag[s] && coin(s)));
-      add("qual:home", `${home} to Qualify`, "To Qualify", "qualify", homeThrough, { note: "extra time and penalties count" });
-      add("qual:away", `${away} to Qualify`, "To Qualify", "qualify", mask(n, (s) => !homeThrough[s]), { note: "extra time and penalties count" });
+      const word = an.lift ? "to Lift Trophy" : "to Qualify", mkt = an.lift ? "To Lift Trophy" : "To Qualify";
+      add("qual:home", `${home} ${word}`, mkt, "qualify", homeThrough, { note: "extra time and penalties count" });
+      add("qual:away", `${away} ${word}`, mkt, "qualify", mask(n, (s) => !homeThrough[s]), { note: "extra time and penalties count" });
     }
     add("dc:home", `${home} or Draw`, "Double Chance", "result", mask(n, (s) => hg[s] >= ag[s]));
     add("dc:away", `${away} or Draw`, "Double Chance", "result", mask(n, (s) => ag[s] >= hg[s]));
@@ -2383,6 +2393,7 @@
     let m;
     if (/^(?:result:\s*)?draw$/i.test(t)) return leg("res:draw", "Full Time Result");
     if ((m = /^(.+?) to qualify$/i.exec(t)) && side(m[1])) return leg(`qual:${side(m[1])}`, "To Qualify");
+    if ((m = /^(.+?) to lift (?:the )?trophy$/i.exec(t)) && side(m[1])) return leg(`qual:${side(m[1])}`, "To Lift Trophy");
     if ((m = /^(?:result:\s*)?(.+?) to win by (\d)\+(?: goals?)?$/i.exec(t)) && side(m[1])) return leg(`ah:${side(m[1])}:-${+m[2] - 0.5}`, "Handicap");
     if ((m = /^(home|away) win$/i.exec(t) || /^result:\s*(.+)$/i.exec(t) || /^(.+?) to win$/i.exec(t)) && side(m[1])) return leg(`res:${side(m[1])}`, "Full Time Result");
     if ((m = /^double chance:?\s*(.+?)\s*\/\s*draw$/i.exec(t) || /^double chance:?\s*draw\s*\/\s*(.+)$/i.exec(t) || /^(.+?) or draw$/i.exec(t)) && side(m[1])) return leg(`dc:${side(m[1])}`, "Double Chance");

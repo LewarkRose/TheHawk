@@ -29,7 +29,7 @@
 .b3 i.a{background:linear-gradient(180deg,var(--navy-hi),#2d4a8c);
   box-shadow:0 0 24px -4px rgba(107,143,224,.85);transform-origin:right center}
 .b3k{display:flex;justify-content:space-between;gap:12px;margin-top:13px;
-  font:700 9.5px/1.5 var(--mono);letter-spacing:.15em;text-transform:uppercase}
+  font:700 12px/1.5 var(--mono);letter-spacing:.15em;text-transform:uppercase}
 .b3k b:first-child{color:var(--gold-hi)}
 .b3k b:nth-child(2){color:var(--muted)}
 .b3k b:last-child{color:var(--navy-hi)}
@@ -37,7 +37,7 @@
   animation:rise 1s 1.45s var(--film) both}
 .derby b{color:var(--gold-hi);font-weight:600}
 .back{display:inline-flex;align-items:center;gap:8px;text-decoration:none;
-  font:700 9.5px/1 var(--mono);letter-spacing:.17em;text-transform:uppercase;color:var(--faint);
+  font:700 12px/1 var(--mono);letter-spacing:.17em;text-transform:uppercase;color:var(--faint);
   transition:color .4s var(--film);animation:rise .8s .05s var(--film) both}
 .back:hover{color:var(--gold-hi)}
 .hnav{display:flex;align-items:center;gap:clamp(14px,2.4vw,24px);flex-wrap:wrap}
@@ -76,6 +76,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
    so the offset follows it rather than hardcoding the 88px the rail uses. */
 #abOut,#selWrap{scroll-margin-top:calc(var(--navh,91px) + 18px)}
 </style>
+<link rel="stylesheet" href="../assets/hawk-clean.css">
 </head>
 <body>
 
@@ -349,6 +350,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
 
 <button type="button" class="back fxdock" id="fxDock" aria-expanded="false">&#8646; Other matches</button>
 
+<script src="../assets/hawk-icons.js"></script>
 <script src="../builder/engine.js"></script>
 <script src="../assets/hawk-bg.js"></script>
 <script src="../assets/hawk-lineups.js"></script>

@@ -692,6 +692,10 @@
       return;
     }
 
+    /* The number on a ticket is its place in the log, oldest first, counted
+       over every ticket so a filter never renumbers one. */
+    const nos = new Map([...S.bets].sort(byTime).map((b, i) => [b, i + 1]));
+
     /* A day at a time, and each day folds.
        It was a flat run of every ticket with a heading between days, and a
        200 cap that silently swallowed the rest. On a real Vault that is
@@ -776,7 +780,7 @@
           <summary><div class="day"><h4>${esc(grp.d)}</h4>
             ${figures(dt, grp.bets.length)}</div></summary>
           <div class="dayb">`;
-        for (const b of grp.bets) out += betRow(b);
+        for (const b of grp.bets) out += betRow(b, nos.get(b));
         out += `</div></details>`;
       }
       out += `</div></details>`;
@@ -785,14 +789,29 @@
     return;
   }
 
-  /* A ticket is a receipt, so it is drawn as one: torn top and bottom, the
-     legs itemised down it with a ✓ or ✗ against each, and the return at the
-     foot where the total goes. The per-leg marks are the reason it is worth
-     the room — they come from the settler and they are the only place you
-     can see WHICH leg cost you the ticket. */
+  /* A ticket is drawn as a betting-shop ticket: a coloured head for how it
+     stands, the legs with a ✓ or ✗ against each, a stamp once it is settled,
+     and the money on the stub under the tear. The per-leg marks are the
+     reason it is worth the room — they come from the settler and they are the
+     only place you can see WHICH leg cost you the ticket.
+     The buttons sit under the paper, not on it. */
+  const TIXHAWK = `<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M32 1 62 10V36C62 50 48 60 32 63 16 60 2 50 2 36V10ZM32 15 28 21 32 25 36 21ZM30 27 6 17 13 26 6 28 16 34 30 39ZM34 27V39L48 34 58 28 51 26 58 17ZM28 42 32 54 36 42 32 45Z"/></svg>`;
+  /* Decoration: drawn from the ticket's id so it is always the same one, and
+     one path rather than fifty elements because a log holds hundreds. */
+  const tixBars = (id) => {
+    let x = 7, at = 0, d = "";
+    for (const c of String(id)) x = (x * 31 + c.charCodeAt(0)) % 2147483647;
+    for (let i = 0; i < 47; i++) {
+      x = (x * 48271) % 2147483647;
+      const w = 1 + (x >> 8) % 3;
+      if (i % 2 === 0) d += `M${at} 0h${w}v10h-${w}z`;
+      at += w;
+    }
+    return `<svg class="tix-bars" viewBox="0 0 ${at} 10" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
+  };
   const LEGMARK = { won: ["w", "✓"], lost: ["l", "✗"], void: ["v", "∅"], unknown: ["u", "?"] };
 
-  function betRow(b) {
+  function betRow(b, no) {
     const [cls, word] = STATE[b.status] || ["", b.status || "—"];
     const pl = profit(b), pending = b.status === "PENDING";
     const where = [...new Set((b.legs || []).map((l) => l.fixture).filter(Boolean))].join(" · ");
@@ -817,12 +836,18 @@
       : (b.date || "");
     const n = items.length;
 
-    return `<div class="rcpt ${cls}">
-      <button class="rx" type="button" data-del="${esc(b.id)}"
-        title="Remove this ticket" aria-label="Remove this ticket">×</button>
+    // what came back: a void returns the stake, a loss returns nothing
+    const paid = pending || b.status === "WON" ? b.potentialReturn
+      : b.status === "CASHED_OUT" ? b.cashOutAmount : b.status === "VOID" ? b.stake : 0;
+
+    return `<div class="rcpt tix ${cls}"><div class="tix-p"><div class="tix-a">
+      <div class="tix-h">${TIXHAWK}<b>HAWK BET TICKET</b>${no ? `<span>No. ${String(no).padStart(4, "0")}</span>` : ""}
+        <button class="rx" type="button" data-del="${esc(b.id)}"
+          title="Remove this ticket" aria-label="Remove this ticket">×</button></div>
       <div class="rhd">
+        ${pending ? "" : `<span class="tix-s">${esc(word.toUpperCase())}</span>`}
         <h4>${esc(where || "Ticket")}</h4>
-        <div class="rwhen">${esc(when)}${n > 1 ? ` · ${plural(n, "leg")}` : ""}</div>
+        <div class="rwhen">${esc(when)}${n > 1 ? ` · ${plural(n, "leg")}` : ""}${pending ? " · running" : ""}</div>
       </div>
       <!-- rtk, not tk: .tk is already the ticket CARD on Today, and a leg mark
            that inherits its 14px padding is 40px wide and 73px tall. -->
@@ -854,18 +879,16 @@ Bet365 pays that as a win under Sub On Play On, but not in every competition —
         return `<li>${cell}<span class="lb">${esc(label)}${sb}</span></li>${
           S.marking === tag ? legMarkMenu(tag, res, mine) : ""}`;
       }).join("")}</ul>
-      <div class="rsum">
-        <div><span>Stake</span><span>${money(b.stake)}</span></div>
-        <div><span>Price</span><span>${(+b.odds || 0).toFixed(2)}</span></div>
-        <div><span>${pending ? "Returns" : "Paid"}</span>
-          <span class="big">${money(b.status === "CASHED_OUT" ? b.cashOutAmount : b.potentialReturn)}</span></div>
+      </div><div class="tix-b">
+      <div class="tix-n">
+        <div><span>Stake</span><b>${money(b.stake)}</b></div>
+        <div><span>Price</span><b>${(+b.odds || 0).toFixed(2)}</b></div>
+        <div><span>${pending ? "To return" : "Paid"}</span><b>${money(paid)}</b></div>
       </div>
-      <div class="rft">
-        <span class="rs ${cls}">${esc(word)}</span>
-        <span class="pl ${pending ? "q" : pl > 0 ? "up" : pl < 0 ? "dn" : "q"}">${
-          pending ? "—" : `${pl > 0 ? "+" : ""}${money(pl)}`}</span>
-      </div>
+      <div class="tix-c">${tixBars(b.id)}${pending ? "" : `<div><span>${
+        pl > 0 ? "Profit" : pl < 0 ? "Loss" : "Even"}</span><b>${pl > 0 ? "+" : ""}${money(pl)}</b></div>`}</div>
       ${b.needsCheck ? `<p class="rchk">${esc(b.needsCheck)}</p>` : ""}
+      </div></div>
       ${pending ? `<div class="act">
         <button class="w" data-won="${esc(b.id)}">Won</button>
         <button class="l" data-lost="${esc(b.id)}">Lost</button>

@@ -443,3 +443,72 @@ select{line-height:1.4!important}
 .btie{border-radius:12px;background:var(--card-2)}.btie.tbd{background:none}
 .brack .bhd span,.brds .bhdr,.brd .rn{font:650 13px/1.2 var(--sans)!important;letter-spacing:0!important;text-transform:none!important}
 .brd > summary{border-radius:12px}
+
+/* THE VAULT TICKET. Paper is the one light thing on a dark page, so every
+   colour on it is its own: the theme's text and gold are made for black and
+   vanish on cream. .rcpt stays on the outside for the buttons under it and
+   gives up its own paper, torn edge and fade here. */
+.rcpt.tix{--pp:#f3ead6;--pi:#211c14;--pd:#6b614f;--pl:#b9ad94;--tone:#94690f;--head:#c9962f;--hi:#1b1406;
+  background:none;padding:0;margin:0 0 24px;-webkit-mask:none;mask:none;filter:none;box-shadow:none;opacity:1}
+.rcpt.tix.won{--tone:#187a41;--head:#1f8f4e;--hi:#fff}
+.rcpt.tix.lost{--tone:#b8243a;--head:#c5283f;--hi:#fff}
+.rcpt.tix.cash{--tone:#2a57b8;--head:#2f62cc;--hi:#fff}
+.rcpt.tix.void{--tone:#645d50;--head:#6f6859;--hi:#fff}
+.tix-p{color:var(--pi);filter:drop-shadow(0 8px 14px rgba(0,0,0,.5))}
+.tix-a,.tix-b{background:var(--pp);position:relative}
+.tix-a{border-radius:14px 14px 0 0;overflow:hidden;padding-bottom:16px;
+  /* one circle on the seam of a repeating tile, so it bites both edges and
+     there is no join down the middle to show as a hairline */
+  --cut:radial-gradient(circle 10px at 12px 100%,#0000 97%,#000) -12px 0/100% 100% repeat-x;
+  -webkit-mask:var(--cut);mask:var(--cut)}
+.tix-b{padding:16px 18px 25px;margin-top:-1px;
+  clip-path:inset(0 0 1px);
+  --cut:radial-gradient(circle 10px at 12px 0,#0000 97%,#000) -12px 0/100% calc(100% - 7px) repeat-x,
+    conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/16px 8px repeat-x;
+  -webkit-mask:var(--cut);mask:var(--cut)}
+.tix-b::before{content:"";position:absolute;left:16px;right:16px;top:0;border-top:2px dashed var(--pl)}
+.tix-h{display:flex;align-items:center;gap:9px;min-height:44px;padding:0 6px 0 16px;background:var(--head);color:var(--hi)}
+.tix-h svg{width:21px;height:21px;flex:none}
+.tix-h b{font:700 17px/1 var(--disp);letter-spacing:.05em!important;white-space:nowrap}
+.tix-h span{margin-left:auto;font:650 13px/1 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rcpt.tix .rx{position:static;width:34px;height:34px;color:inherit;opacity:.7;font-size:20px}
+.rcpt.tix .rx:hover,.rcpt.tix .rx:focus-visible{color:inherit;opacity:1;background:rgba(0,0,0,.18)}
+.rcpt.tix .rhd{text-align:left;padding:15px 18px 12px;margin:0;border:0}
+.rcpt.tix .rhd h4{font:700 25px/1.1 var(--disp);letter-spacing:.01em;text-transform:none;color:var(--pi)}
+.rcpt.tix .rwhen{font:500 13px/1.4 var(--sans);letter-spacing:0;color:var(--pd);margin-top:4px}
+.tix-s{float:right;margin:1px -4px 6px 12px;transform:rotate(-10deg);border:3px double var(--tone);border-radius:8px;
+  padding:5px 10px;font:700 23px/1 var(--disp);letter-spacing:.08em!important;color:var(--tone);opacity:.88}
+.tix.cash .tix-s{font-size:18px}
+.rcpt.tix .rlegs{margin:0 18px;border-top:1.5px solid var(--pl);font:600 14.5px/1.35 var(--sans);color:var(--pi);clear:both}
+.rcpt.tix .rlegs li{align-items:center;padding:9px 0}
+.rcpt.tix .rlegs li + li{border-top:1px dotted var(--pl)}
+.rcpt.tix .rlegs .rtk{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;
+  font:700 12px/1 var(--sans);box-shadow:inset 0 0 0 1.5px var(--pl);color:var(--pd)}
+.rcpt.tix .rlegs .rtk.o:not(button){color:transparent}
+.rcpt.tix .rlegs .rtk.w{background:#1f8f4e;color:#fff;box-shadow:none}
+.rcpt.tix .rlegs .rtk.l{background:#c5283f;color:#fff;box-shadow:none}
+.rcpt.tix .rlegs .rtk.v,.rcpt.tix .rlegs .rtk.u{color:#8a620c;box-shadow:inset 0 0 0 1.5px #b8862c}
+.rcpt.tix .rlegs .rtk.my{box-shadow:0 0 0 2px var(--pp),0 0 0 3.5px var(--pi)}
+.rcpt.tix .rlegs .lb{overflow-wrap:break-word}
+.rcpt.tix .rlegs .son{color:#7d580a;letter-spacing:0;text-transform:none;border-radius:5px;box-shadow:inset 0 0 0 1px #b8862c}
+.rcpt.tix .rlegs li.lmk{padding:10px 0 12px;border:0}
+.rcpt.tix .rlegs li.lmk button{background:#fffaf0;color:var(--pi);padding:9px 12px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--pl);font-size:13px}
+.rcpt.tix .rmenu{border-radius:12px}
+.rcpt.tix .rlegs li.lmk button:hover,.rcpt.tix .rlegs li.lmk button:focus-visible{color:var(--pi);background:#fff}
+.rcpt.tix .rlegs li.lmk button.on{color:var(--pi);box-shadow:inset 0 0 0 2px var(--pi)}
+.rcpt.tix .rlegs li.lmk button .lmi{color:#8a620c}
+.rcpt.tix .rlegs li.lmk p{color:var(--pd);font-weight:400}
+.tix-n{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px 20px}
+.tix-n span,.tix-c span{display:block;font:600 13px/1.4 var(--sans);color:var(--pd)}
+.tix-n b{display:block;font:700 25px/1.15 var(--disp);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tix-n div:last-child{text-align:right}
+.tix-n div:last-child b{font-size:30px;line-height:.95;color:var(--tone)}
+.tix-c{display:flex;align-items:flex-end;gap:18px;margin-top:14px}
+.tix-bars{display:block;flex:1;min-width:0;height:38px}
+.tix-c > div{text-align:right}
+.tix-c b{display:block;font:700 20px/1.15 var(--disp);color:var(--tone);white-space:nowrap}
+.rcpt.tix .rchk{color:#7d580a;font-weight:600}
+.rcpt.tix .act{margin-top:10px}
+.rcpt.tix .act.minor{margin-top:8px}
+.rcpt.tix .act button:not(.rmo){flex:1 1 auto;min-height:40px}
+.rcpt.tix .act.minor button{color:var(--muted)}

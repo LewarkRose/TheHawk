@@ -105,7 +105,7 @@
   function icon(ch) {
     if (!tpl[ch]) {
       const s = document.createElement("span");
-      s.className = CARD[ch] ? "ico ico-card" : "ico";
+      s.className = CARD[ch] ? "ico ico-card" : `ico i-${M[ch]}`;   // the name lets the sheet colour it
       s.setAttribute("aria-hidden", "true");
       s.innerHTML = CARD[ch]
         ? `<svg viewBox="0 0 24 24"><rect x="6.5" y="4" width="11" height="16" rx="2" fill="${CARD[ch]}"/></svg>`

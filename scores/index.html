@@ -331,6 +331,17 @@
       ${read}</a>`;
   }
 
+  /* A colour per competition, so a long card can be scanned by colour as well
+     as by name. The big ones are chosen to sit near their own branding; every
+     other competition takes one from the list by its name, so it is the same
+     colour every day. Decoration only: it says which league, never how good. */
+  const HUE = { "Premier League": "#a57bff", "La Liga": "#ff6b5e", "Serie A": "#4aa3ff", "Bundesliga": "#ff5470",
+    "Ligue 1": "#5fd6c4", "Champions League": "#6f8bff", "Europa League": "#ff9a4d", "Conference League": "#4fd486",
+    "Championship": "#ffb45e", "FA Cup": "#ff6b7f", "EFL Cup": "#5fd68f", "Maltese Premier League": "#ff6b6b" };
+  const HUES = ["#4aa3ff", "#5fd6c4", "#ff9a4d", "#a57bff", "#4fd486", "#ff7fa8", "#6f8bff", "#ffb45e"];
+  const leagueHue = (name) => HUE[name]
+    || HUES[[...String(name)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length];
+
   const chip = (attr, key, label, { icon = "", n = null, on = false, dead = false } = {}) =>
     `<button type="button" data-${attr}="${esc(key)}" aria-pressed="${String(on)}"${dead ? " disabled" : ""}>${
       icon}${esc(label)}${n == null ? "" : `<i>${n}</i>`}</button>`;
@@ -435,7 +446,7 @@
 
     // a cup has no table — the same panel draws its bracket, so the button says so
     const cups = ((window.HAWK.LEAGUE_GROUPS || []).find((g) => g.key === "cups") || {}).leagues || [];
-    $("#board").innerHTML = groups.map((gr) => `<section class="lg-sec">
+    $("#board").innerHTML = groups.map((gr) => `<section class="lg-sec" style="--lc:${leagueHue(gr.name)}">
       <div class="lg-h">${leagueBadge(gr.name)}<h3>${esc(gr.name)}</h3><span class="n">${gr.l.length}</span>
         <button class="tbtn" type="button" data-table="${esc(gr.name)}">${
           cups.includes(gr.name) ? "Bracket" : "Table"}</button></div>

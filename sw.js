@@ -19,7 +19,7 @@
 // Found 2026-12-02 by comparing every page's <script src> against this list,
 // which is the check that should have followed v7 and did not.
 // v9: the clean skin and the line icons, which every page now loads.
-const CACHE = "hawk-v14";
+const CACHE = "hawk-v15";
 const SHELL = ["./", "./index.html", "./builder/engine.js", "./builder/hawk-settle.js",
                "./hawk-logo.svg", "./icon.svg", "./favicon.svg", "./qr.js", "./manifest.webmanifest",
                // the rebuilt pages and the sheet and scripts they all share

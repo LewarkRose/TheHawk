@@ -343,6 +343,28 @@
     const rows = t.rows.map((r) => ({ ...r }));
     let moving = false;
 
+    /* THE PREMIER LEAGUE'S CONFERENCE PLACE. The feed marks one in Spain,
+       Italy, Germany and France and none here, because in England it belongs
+       to the EFL Cup winner and only drops to the league when that winner is
+       already in Europe by position. That is the usual outcome, so the place
+       under the Europa League one is marked and the key says what it hangs on. */
+    let dests = t.dest || {};
+    if (S.league === "Premier League" && S.where === "all"
+        && !Object.values(dests).some((d) => /conference/i.test(d.name))) {
+      const last = rows.reduce((n, r, i) => (r.dest && dests[r.dest] && /europa/i.test(dests[r.dest].name) ? i : n), -1);
+      if (last >= 0 && rows[last + 1] && !rows[last + 1].dest) {
+        rows[last + 1].dest = "uecl";
+        // in table order, so the key reads top to bottom
+        const all = Object.entries(dests), at = all.findIndex(([, d]) => /europa/i.test(d.name)) + 1;
+        dests = Object.fromEntries([...all.slice(0, at).map(([k, d]) => [`_${k}`, d]),
+          ["_uecl", { name: "UEFA Conference League (if the EFL Cup winner is already in Europe)" }],
+          ...all.slice(at).map(([k, d]) => [`_${k}`, d])]);
+        for (const r of rows) if (r.dest) r.dest = `_${r.dest}`;
+      }
+    }
+    // a place belongs to the position, not to whoever held it before today's games
+    const places = rows.map((r) => r.dest);
+
     /* A game on right now that the table has not counted yet: add it as it
        stands. Matching on the standings' own "next match" alone never fires —
        365Scores moves nextMatch on to the FOLLOWING fixture the moment a game
@@ -385,7 +407,7 @@
     const isHl = (name) => hlKeys.includes(key(name));
     const body = rows.map((r, i) => {
       const pos = i + 1, move = moving ? (was.get(r) || pos) - pos : 0;
-      const dest = r.dest && t.dest[r.dest];
+      const at = moving ? places[i] : r.dest, dest = at && dests[at];
       const gd = r.gf - r.ga, gpg = r.p ? (r.gf + r.ga) / r.p : 0;
       const hot = gpg >= 3.5;
       const box = (k, v, c = "") => `<span class="bx${c}"><i>${k}</i><b>${v}</b></span>`;
@@ -410,7 +432,7 @@
         </div></details>`;
     }).join("");
 
-    const legend = Object.values(t.dest || {}).map((d) =>
+    const legend = Object.values(dests).map((d) =>
       `<span><i class="tdst" style="background:${esc(zone(d)[0])}"></i>${esc(d.name)}</span>`).join("");
 
     return `<div class="ltable">${showName && t.name ? `<h4 class="tname">${esc(t.name)}</h4>` : ""}

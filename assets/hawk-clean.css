@@ -430,7 +430,7 @@ select{line-height:1.4!important}
 .lopen .bx.w b{color:var(--c-green)}.lopen .bx.l b{color:var(--c-red)}
 .lopen p{margin:10px 2px 0;font-size:13px}
 .tleg{padding:0 8px;font:500 12.5px/1.2 var(--sans);color:var(--muted)}
-.tleg .tdst{width:11px;height:11px;border-radius:50%}
+.tleg .tdst{width:11px;height:11px;border-radius:50%;flex:none}
 .ltable .tname{font:700 16px/1.2 var(--sans);text-transform:none;letter-spacing:0;color:var(--text);padding:0 8px}
 .ltable .note{padding:0 8px}
 @media (min-width:621px){

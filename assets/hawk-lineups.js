@@ -156,6 +156,15 @@
   }
 
   /* ---------------------------------------------------------------- view */
+  /* ONE TEAM AT A TIME ON A PHONE. Twenty-two markers on a phone pitch had
+     about 50px a rank and need about 65, so faces and names sat on each other.
+     Below 620px the stylesheet shows one side on a pitch of its own and the
+     tabs switch it; wider screens keep both teams and never show the tabs.
+     Kept here, not in the markup, because the live page redraws every 15
+     seconds and must not jump back to the home side. */
+  const PHONE = "(max-width:620px)";
+  let shown = "home";
+
   const view = { rx: 46, rz: 0 };
   let flat = false;
   try { flat = JSON.parse(localStorage.getItem("hawk.p3d") || "{}").flat === true; } catch { /* default */ }
@@ -206,7 +215,7 @@
         ${esc(c.only365.join(", ") || "—")} · ESPN has ${esc(c.onlyEspn.join(", ") || "—")}`;
     }).join("<br>");
 
-    const marker = (side, { p, depth, side: s }) => {
+    const marker = (side, { p, depth, side: s }, _i, spots) => {
       // Horizontal pitch: home attacks left to right. On a phone it stands up
       // (turned clockwise): home at the top, away at the bottom. Kept a little
       // inside the lines so names on the wings are not cut off.
@@ -215,7 +224,11 @@
       const vt = side === "home" ? 6 + depth * 0.4 : 94 - depth * 0.4;
       const vl = side === "home" ? 88 - s * 0.76 : 12 + s * 0.76;
       const at = `style="--hl:${hl.toFixed(1)}%;--ht:${ht.toFixed(1)}%;`
-               + `--vl:${vl.toFixed(1)}%;--vt:${vt.toFixed(1)}%"`;
+               + `--vl:${vl.toFixed(1)}%;--vt:${vt.toFixed(1)}%;`
+               // alone on a phone: keeper at the bottom, attacking up the screen
+               + `--ol:${(9 + s * 0.82).toFixed(1)}%;--ot:${(92 - depth * 0.86).toFixed(1)}%"`;
+      // five or more abreast do not fit at full size on a phone
+      const tight = spots.filter((o) => Math.abs(o.depth - depth) < 6).length >= 5 ? " tight" : "";
 
       if (live) {
         // subbed off: the player who came on takes his spot
@@ -225,7 +238,7 @@
         const who = subP || p, rw = subP ? liveRec(by, side, subP.name) : r;
         const tag = (subP ? `↑${r.off} ` : "") + liveIcons(rw)
           + (!subP && r && r.off ? ` ↓${r.off}` : "") + (inBet(who.name) ? " 🎟" : "");
-        return `<div class="pm ${side}${subP ? " subon" : ""}${!subP && r && r.off ? " gone" : ""}`
+        return `<div class="pm ${side}${tight}${subP ? " subon" : ""}${!subP && r && r.off ? " gone" : ""}`
           + `${rw && (rw.goals || rw.assists) ? " star" : ""}${inBet(who.name) ? " mine" : ""}${
             tap ? " tap" : ""}" ${at}
             ${tap ? `role="button" tabindex="0"` : ""} data-lp="${side}" data-name="${esc(who.name)}"
@@ -239,7 +252,7 @@
       // hasn't played in the team's last 5: new signing, back from injury — or
       // a lineup mistake, which is worth knowing before you build on him
       const fresh = p.teamMins === 0 && p.has_data;
-      return `<div class="pm ${side}${tap ? " tap" : ""}" ${at} ${
+      return `<div class="pm ${side}${tight}${tap ? " tap" : ""}" ${at} ${
           tap ? `role="button" tabindex="0"` : ""} data-lp="${side}" data-name="${esc(p.name)}"
           title="${esc(p.name)}${p.doubtful ? " — doubtful" : ""}${!p.has_data ? " — no recent data (new or young player)" : ""}${
           fresh ? ` — hasn't played in ${esc(side === "home" ? m.home : m.away)}'s last 5 games` : ""}">
@@ -261,7 +274,7 @@
       `<span class="lu-chip out" title="${esc(o.reason || o.status)}${o.back ? ` · back ${esc(o.back)}` : ""}">${
         o.status === "Doubtful" ? "❓" : "✚"} ${esc(o.name)}</span>`).join("");
 
-    const team = (side) => `<div class="lu-team">
+    const team = (side) => `<div class="lu-team ${side}">
       <div class="lu-tname"><span class="dot ${side}"></span>${esc(side === "home" ? m.home : m.away)}
         <span class="lu-form">${esc(lu[side].formation || "")}${
           lu[side].guess && lu[side].formation ? " (guess)" : ""}</span></div>
@@ -273,7 +286,10 @@
       : guess ? "HAWK's guess — no lineup out yet, taken from the team's last 5 games"
       : "Predicted — confirmed about an hour before kick-off";
 
-    return `<div class="lu">
+    const tab = (side) => `<button type="button" data-luside="${side}" aria-pressed="${shown === side}">${
+      m[side + "Crest"] ? `<img src="${esc(m[side + "Crest"])}" alt="">` : ""}<span>${esc(m[side])}</span></button>`;
+
+    return `<div class="lu show-${shown}">
       <div class="lu-badge${live ? " live" : confirmed ? " ok" : ""}">${
         live ? `<span class="d"></span>` : ""}${esc(status)}</div>
       ${diffNote && !live ? `<p class="note" style="margin:14px 0 0">ESPN names someone else:
@@ -282,6 +298,7 @@
         Some of these players have no published position, so HAWK has grouped them rather than placed
         them — that block is not a formation. The eleven itself is right, and a man HAWK cannot place
         is priced off the average outfielder in this match plus his own record.</p>` : ""}
+      <div class="lu-tabs">${tab("home")}${tab("away")}</div>
       <div class="stage3d${flat ? "" : " p3d"}" style="--rx:${view.rx}deg;--rz:${view.rz}deg">
         <div class="pitch">
           <svg class="pl-h" viewBox="0 0 160 100" preserveAspectRatio="none"><rect x="1" y="1" width="158" height="98"/>
@@ -292,8 +309,11 @@
             <line x1="1" y1="80" x2="99" y2="80"/><circle cx="50" cy="80" r="9"/>
             <rect x="22" y="1" width="56" height="16"/><rect x="38" y="1" width="24" height="6"/>
             <rect x="22" y="143" width="56" height="16"/><rect x="38" y="153" width="24" height="6"/></svg>
+          <svg class="pl-o" viewBox="0 0 100 164" preserveAspectRatio="none"><rect x="2" y="2" width="96" height="160"/>
+            <path d="M36 2a14 14 0 0 0 28 0"/><rect x="22" y="136" width="56" height="26"/>
+            <rect x="37" y="152" width="26" height="10"/><path d="M39 136a12 9 0 0 1 22 0"/></svg>
           ${["home", "away"].map((side) =>
-            pitchSpots(m.players[side] || []).map((spot) => marker(side, spot)).join("")).join("")}
+            pitchSpots(m.players[side] || []).map((spot, i, all) => marker(side, spot, i, all)).join("")).join("")}
         </div>
       </div>
       <div class="p3d-ctl"><span class="p3d-hint">${flat ? "" : "Drag the pitch to spin it"}</span>
@@ -316,7 +336,7 @@
   };
   document.addEventListener("pointerdown", (e) => {
     const st = e.target.closest && e.target.closest(".stage3d.p3d");
-    if (!st || e.button > 0) return;
+    if (!st || e.button > 0 || matchMedia(PHONE).matches) return;   // the phone pitch does not spin
     drag = { st, x: e.clientX, y: e.clientY, rx: view.rx, rz: view.rz, touch: e.pointerType !== "mouse" };
     moved = false;
   });
@@ -342,6 +362,15 @@
   document.addEventListener("click", (e) => {
     if (moved && e.target.closest && e.target.closest(".stage3d")) {
       e.stopPropagation(); e.preventDefault(); moved = false; return;
+    }
+    const t = e.target.closest && e.target.closest("[data-luside]");
+    if (t) {
+      shown = t.dataset.luside;
+      document.querySelectorAll(".lu").forEach((l) => {
+        l.classList.toggle("show-home", shown === "home"); l.classList.toggle("show-away", shown === "away");
+        l.querySelectorAll("[data-luside]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.luside === shown)));
+      });
+      return;
     }
     const b = e.target.closest && e.target.closest("[data-p3d]");
     if (!b) return;

@@ -290,3 +290,38 @@ select{line-height:1.4!important}
    small icons in the players' tags across the whole marker */
 .pitch .ico svg{position:static;inset:auto;width:1em;height:1em;stroke:currentColor;stroke-width:2}
 .pitch .ico-card svg{stroke:none}
+
+/* ======================= LINEUPS ON A PHONE =============================
+   One team at a time, on a pitch of its own with a gentle tilt. Wider screens
+   keep both teams on the 3D pitch and never see the tabs. */
+.lu-tabs,.pitch .pl-o{display:none}
+@media (max-width:620px){
+  .lu{--c:var(--hc,var(--gold));--k:var(--hk,#231a06)}
+  .lu.show-away{--c:var(--ac,var(--navy));--k:var(--ak,#06101f)}
+  .lu-tabs{display:flex;gap:4px;margin-top:16px;padding:4px;background:var(--card-2,#1d2029);border-radius:14px}
+  .lu-tabs button{flex:1 1 0;min-width:0;height:44px;display:flex;align-items:center;justify-content:center;gap:8px;
+    padding:0 8px;border:0;border-radius:11px;background:none;color:var(--muted);font:650 14px/1.15 var(--sans);cursor:pointer}
+  .lu-tabs button[aria-pressed="true"]{background:var(--c);color:var(--k)}
+  .lu-tabs img{width:22px;height:22px;object-fit:contain;flex:none}
+  .lu-tabs span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .show-home .pm.away,.show-away .pm.home,.show-home .lu-team.away,.show-away .lu-team.home,.lu .p3d-ctl{display:none}
+  .lu .stage3d{perspective:900px;perspective-origin:50% 0;margin-top:2px;cursor:default;overflow:visible}
+  .lu .stage3d .pitch{aspect-ratio:10/16.4;margin:0;overflow:visible;border-radius:16px;
+    transform-style:preserve-3d;transform:rotateX(20deg);transform-origin:50% 100%;
+    background:radial-gradient(120% 70% at 50% 100%,color-mix(in srgb,var(--c) 22%,transparent),transparent 70%),
+      repeating-linear-gradient(0deg,#14402a 0 10%,#113824 10% 20%);box-shadow:0 24px 40px -18px #000}
+  .pitch .pl-v{display:none}
+  .pitch .pl-o{display:block}
+  .lu .stage3d .pm,.lu .stage3d .pm:hover{left:var(--ol);top:var(--ot);width:84px;height:86px;gap:2px;
+    /* hinged at the feet and lifted a hair, or the lower half sinks into the turf */
+    transform-origin:50% 100%;transform:translate(-50%,-50%) translateZ(2px) rotateX(-20deg)}
+  .lu .pm .shirt{width:38px;height:38px;font-size:14px}
+  .lu .pm .shirt.face{width:48px;height:48px;border-width:3px}
+  .lu .pm .shirt.face .no{min-width:21px;height:21px;font-size:12px;right:-8px}
+  .lu .pm .nm{font-size:12.5px;line-height:15px;max-width:84px}
+  .lu .pm .tg{font-size:12px;line-height:15px;border-radius:99px;padding:1px 8px;background:rgba(6,6,8,.74)}
+  .lu .stage3d .pm.tight,.lu .stage3d .pm.tight:hover{width:54px;height:78px}
+  .lu .pm.tight .shirt.face{width:40px;height:40px}
+  .lu .pm.tight .nm{font-size:12px;max-width:50px}
+  .lu .pm.tight .tg{padding:2px 5px}
+}

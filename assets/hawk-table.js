@@ -320,6 +320,25 @@
         <div class="rl">${r.ties.map(row).join("")}</div></details>`).join("")}</div>`;
   }
 
+  /* What a place in the table is worth, one colour per meaning in EVERY league.
+     The feed sends its own colours and they change from league to league
+     (yellow for the Champions League in one, lime for a last sixteen in
+     another), so the name decides and the feed's colour is only the fallback.
+     First match wins: the play-off and qualifier lines sit above the plain ones. */
+  const ZONE = [
+    [/relegation round/i, "#8a5560", "#fff"],            // the bottom half of a split, not the drop itself
+    [/relegation.*play/i, "#ff9aa5", "#14060a"],
+    [/relegation|eliminated/i, "#e8364f", "#fff"],
+    [/conference/i, "#2fb86a", "#04140b"],
+    [/europa|sudamericana/i, "#ff9133", "#1a0c00"],
+    [/(champions league|libertadores).*qualif/i, "#8fbcff", "#06142b"],
+    [/champions league|libertadores/i, "#2f6fff", "#fff"],
+    [/promotion.*play/i, "#8fbcff", "#06142b"],
+    [/play-?offs?/i, "#8fbcff", "#06142b"],
+    [/promotion|championship group|round of|quarter|^qf$|world cup/i, "#2f6fff", "#fff"],
+  ];
+  const zone = (d) => { const z = ZONE.find(([re]) => re.test(d.name || "")); return z ? [z[1], z[2]] : [d.color, "#fff"]; };
+
   function tableHTML(t, games, hl, showName) {
     const rows = t.rows.map((r) => ({ ...r }));
     let moving = false;
@@ -371,7 +390,7 @@
       const hot = gpg >= 3.5;
       const box = (k, v, c = "") => `<span class="bx${c}"><i>${k}</i><b>${v}</b></span>`;
       return `<details class="lteam${isHl(r.name) ? " hl" : ""}${dest ? " zone" : ""}"${isHl(r.name) ? " open" : ""}${
-        dest ? ` style="--z:${esc(dest.color)}"` : ""}>
+        dest ? ` style="--z:${esc(zone(dest)[0])};--zi:${zone(dest)[1]}"` : ""}>
         <summary class="trow">
           <span class="lp"${dest ? ` title="${esc(dest.name)}"` : ""}>${pos}</span>
           <img class="lc" src="${esc(r.crest)}" alt="" onerror="this.style.visibility='hidden'">
@@ -392,7 +411,7 @@
     }).join("");
 
     const legend = Object.values(t.dest || {}).map((d) =>
-      `<span><i class="tdst" style="background:${esc(d.color)}"></i>${esc(d.name)}</span>`).join("");
+      `<span><i class="tdst" style="background:${esc(zone(d)[0])}"></i>${esc(d.name)}</span>`).join("");
 
     return `<div class="ltable">${showName && t.name ? `<h4 class="tname">${esc(t.name)}</h4>` : ""}
       ${moving ? `<p class="note" style="margin:0 0 10px">● Live — today's games are in the table as

@@ -350,6 +350,7 @@ select{line-height:1.4!important}
 .mr-pick b{color:var(--text);font-weight:700}
 .mr-pick i{font-style:normal}
 .mr-pick .re{font-size:12px;color:var(--c-green)}
+.mr-pick .was{font-size:12px;color:var(--muted)}
 .mr-hk{width:21px;height:21px;flex:none;color:var(--gold)}
 .mr-tags,.mr-tools{display:inline-flex;align-items:center;gap:6px}
 .mr-tools{margin-left:auto}
@@ -404,10 +405,11 @@ select{line-height:1.4!important}
 .lteam:last-of-type{border-bottom:0}
 .trow{padding:9px 8px;border-radius:12px}
 .lteam > summary:hover,.lteam[open] > summary{background:rgba(242,242,242,.045)}
-.trow .lp{width:28px;height:28px;display:grid;place-items:center;border-radius:9px;background:var(--card-2);
+.trow .lp{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:var(--card-2);
   font:700 13px/1 var(--sans);color:var(--muted);text-align:center}
-.lteam.zone .lp{background:color-mix(in srgb,var(--z) 24%,var(--card-2));color:color-mix(in srgb,var(--z) 62%,#fff);
-  box-shadow:inset 3px 0 0 var(--z)}
+.lteam.zone .lp{background:var(--z);color:var(--zi)}
+.lteam.zone:not(.hl) > summary{background:linear-gradient(90deg,color-mix(in srgb,var(--z) 17%,transparent),transparent 62%)}
+.lteam.zone{border-bottom-color:transparent}
 .trow .lc{width:26px;height:26px}
 .trow .ln{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;font-size:14.5px;font-weight:600;white-space:normal;overflow:visible}
 .trow .ln .nm{max-width:100%;overflow-wrap:break-word;line-height:1.2}
@@ -428,7 +430,7 @@ select{line-height:1.4!important}
 .lopen .bx.w b{color:var(--c-green)}.lopen .bx.l b{color:var(--c-red)}
 .lopen p{margin:10px 2px 0;font-size:13px}
 .tleg{padding:0 8px;font:500 12.5px/1.2 var(--sans);color:var(--muted)}
-.tleg .tdst{width:9px;height:9px;border-radius:3px}
+.tleg .tdst{width:11px;height:11px;border-radius:50%}
 .ltable .tname{font:700 16px/1.2 var(--sans);text-transform:none;letter-spacing:0;color:var(--text);padding:0 8px}
 .ltable .note{padding:0 8px}
 @media (min-width:621px){

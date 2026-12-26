@@ -96,7 +96,11 @@
           const m = await window.HAWK.match(g.league, g.id, true);
           const p = m && m.probs;
           if (p && p.home > 0 && Date.now() < ko) {
-            again[String(g.id)] = { probs: { home: p.home, draw: p.draw, away: p.away },
+            // what it said before the last hour, kept from the first re-pick on
+            const a0 = again[String(g.id)], s0 = saved[String(g.id)];
+            const from = (a0 && a0.from) || (s0 && s0.probs
+              ? { home: s0.probs.home, draw: s0.probs.draw, away: s0.probs.away } : null);
+            again[String(g.id)] = { from, probs: { home: p.home, draw: p.draw, away: p.away },
               level: m.upset ? m.upset.level : null, at: Date.now(), ko };
             for (const k of Object.keys(again)) if (Date.now() - again[k].ko > 3 * 864e5) delete again[k];
             try { localStorage.setItem(KEY, JSON.stringify(again)); } catch { /* full: memory still has it */ }
@@ -110,14 +114,21 @@
 
   /* What HAWK says about a match, worked out once for every row.
      Under 40%, or within 5 points of the other side, nobody is favourite. */
+  const lean = (p) => {
+    const v = pc100([p.home, p.draw, p.away]), top = v.indexOf(Math.max(...v));
+    return { v, top, toss: v[top] < 40 || (top !== 1 && Math.abs(v[0] - v[2]) <= 5) };
+  };
   function say(g) {
     const pr = pick(g.id), p = pr && pr.probs;
     if (!p) return null;
-    const v = pc100([p.home, p.draw, p.away]), top = v.indexOf(Math.max(...v));
+    const { v, top, toss } = lean(p);
+    /* "was …" only when the last hour really changed something: a different
+       side, into or out of a toss-up, or the same side by three points. */
+    const f = pr.at && pr.from ? lean(pr.from) : null;
+    const was = f && (f.top !== top || f.toss !== toss || Math.abs(f.v[f.top] - v[top]) >= 3) ? f : null;
     const dogHome = (p.home || 0) < (p.away || 0);
     const lv = Number.isFinite(pr.level) ? pr.level : null;
-    return { p, v, top, lv, dogHome, at: pr.at || 0,
-      toss: v[top] < 40 || (top !== 1 && Math.abs(v[0] - v[2]) <= 5),
+    return { p, v, top, toss, was, lv, dogHome, at: pr.at || 0,
       dog: dogHome ? g.home : g.away,
       notLose: Math.round(100 * ((dogHome ? p.home : p.away) + (p.draw || 0))) };
   }
@@ -154,7 +165,8 @@
       const over = b === "done" && have;
       left = `<span class="mr-pick" title="${tip}">${MARK}${over ? "<i>said</i>" : ""}<b>${
         s.toss && !over ? "Toss-up" : `${esc(who)} ${v[top]}%`}</b>${
-        s.at && b !== "live" && !over ? `<i class="re" title="HAWK picked again in the last hour before kick-off">updated ${hhmm(new Date(s.at).toISOString())}</i>` : ""}</span>`;
+        s.at && b !== "live" && !over ? `<i class="re" title="HAWK picked again in the last hour before kick-off">updated ${hhmm(new Date(s.at).toISOString())}</i>${
+          s.was ? `<i class="was">was ${s.was.toss ? "Toss-up" : `${esc([nm(g.home), "Draw", nm(g.away)][s.was.top])} ${s.was.v[s.was.top]}%`}</i>` : ""}` : ""}</span>`;
       if (over) {
         /* A finished row reports instead of forecasting: right or wrong, in the
            open, every time. The radar is marked on its own claim, which is that

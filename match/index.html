@@ -431,7 +431,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       return `${base} · ${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
     };
     $("#cH").src = m.homeCrest || ""; $("#cA").src = m.awayCrest || "";
-    if (window.HAWKKit) HAWKKit.paint(m.homeCrest, m.awayCrest);
+    if (window.HAWKKit) HAWKKit.paint(m.homeCrest, m.awayCrest, m.homeColors, m.awayColors);
     $("#nH").textContent = m.home;    $("#nA").textContent = m.away;
     $("#mH").textContent = place("home"); $("#mA").textContent = place("away");
     $("#kT").textContent = m.finished ? "FT" : m.started ? "Live" : (hhmm(m.kickoff) || "TBC");

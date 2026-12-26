@@ -451,6 +451,8 @@
   // ---------------------------------------------------------------------------
   // Live sources: 365Scores and Polymarket
   // ---------------------------------------------------------------------------
+  // 365Scores' own shirt colours for a club: [home, away], either may be missing
+  const kitColors = (c) => [(c && c.color) || null, (c && c.awayColor) || null];
   const crest = (c) => `https://imagecache.365scores.com/image/upload/f_png,w_64,h_64,c_limit,q_auto:eco,dpr_2,d_Competitors:default1.png/v${c.imageVersion || 1}/Competitors/${c.id}`;
   const athletePhoto = (m) => `https://imagecache.365scores.com/image/upload/f_png,w_64,h_64,c_limit,q_auto:eco,dpr_2,d_Athletes:default.png/v${m.imageVersion || 1}/Athletes/${m.athleteId}`;
 
@@ -3530,6 +3532,7 @@
     const tableRow = (c) => { const r = an.table[c.id]; return r ? { position: r.position, points: r.points } : null; };
     return {
       id: an.id, league: an.league, home: an.home, away: an.away, homeCrest: crest(an.homeComp), awayCrest: crest(an.awayComp),
+      homeColors: kitColors(an.homeComp), awayColors: kitColors(an.awayComp),
       // the club ids, so the page can ask for each side's last games without
       // first re-fetching the fixture to find out who is playing
       homeId: String((an.homeComp || {}).id || ""), awayId: String((an.awayComp || {}).id || ""),
@@ -4459,7 +4462,7 @@
     const game = d && d.game;
     if (!game) throw new Error("365Scores didn't return this match");
     const hc = game.homeCompetitor, ac = game.awayCompetitor;
-    const base = { id, home: hc.name, away: ac.name, homeCrest: crest(hc), awayCrest: crest(ac), status: game.statusGroup,
+    const base = { id, home: hc.name, away: ac.name, homeCrest: crest(hc), awayCrest: crest(ac), homeColors: kitColors(hc), awayColors: kitColors(ac), status: game.statusGroup,
                    statusText: game.statusText, minute: game.gameTime, clock: game.gameTimeDisplay };
     if (game.statusGroup !== 3) return { ...base, live: false };
     const sh = Math.max(0, Math.trunc(hc.score) || 0), sa = Math.max(0, Math.trunc(ac.score) || 0);

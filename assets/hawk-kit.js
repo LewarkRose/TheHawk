@@ -1,40 +1,38 @@
 /* ===========================================================================
-   Club colours, read off the badge.
+   Club colours: 365Scores' own, with the badge as the second opinion.
 
-   HAWK stores no club colours. Each side's colour is sampled from the crest
-   the page is already showing, so it matches the badge beside it and needs no
-   table of 200 clubs. 365Scores' image host sends CORS headers, which is what
-   makes the canvas readable; if that ever stops, or a badge will not load,
-   that side keeps HAWK's own gold or navy.
+   365Scores sends a home and an away colour for every club, in the payload the
+   page already loads. Where that is a real colour it is used. Where it is
+   plain white or black (how it publishes most striped shirts) the colour is
+   sampled from the crest instead, which works because its image host sends
+   CORS headers. If neither gives an answer, that side keeps HAWK's own gold
+   or navy.
 
-   Brought back from the old builder (deleted 26 Oct 2026) with three things it
-   did not have: colours are lightened until they read on black, two clubs that
-   look alike are told apart, and FIX corrects badges that do not show the
-   shirt colour.
+   Everything is lightened until it reads on black, and when two clubs look
+   alike the away side switches to its away shirt.
 
-   Usage: HAWKKit.paint(homeCrest, awayCrest)
+   Usage: HAWKKit.paint(homeCrest, awayCrest, homeColors, awayColors)
    sets --hc / --ac (the colours) and --hk / --ak (ink on them) on <html>.
    =========================================================================== */
 (() => {
   "use strict";
-  const HOME = "#d4a94e", AWAY = "#6b8fe0", WHITE = "#eceef2", GREY = "#aeb4c0";
+  const HOME = "#d4a94e", AWAY = "#6b8fe0", WHITE = "#eceef2";
   const KEY = "hawk.kit";
 
-  /* badges that do not show the shirt colour, by 365Scores club id. Checked by
-     eye against a sheet of about 250 clubs on 26 Dec 2026. */
-  const CLARET = "#b5426b", RED = "#e5333d", BLUE = "#3378f0", YELLOW = "#efd32b", GREEN = "#3bb56a";
+  /* The clubs 365Scores' own colour does not settle, by 365Scores club id.
+     WHITES play in white: 365Scores and ESPN both say so. FIX is for a striped
+     or two-tone shirt published as plain white whose badge misreads too.
+     Checked by eye against a sheet of 293 clubs on 26 Dec 2026. */
+  const WHITES = new Set([3, 23, 28, 36, 114, 118, 120, 116,     // Derby, Preston, Swansea, Leeds, Spurs, Bolton, Fulham, Newcastle
+    131, 135, 139, 156, 174, 226, 229,                           // Real Madrid, Sevilla, Valencia, Elche, Rayo, Juventus, Udinese
+    338, 349, 350, 358, 7171, 465, 469, 476,                     // Stuttgart, Gladbach, Koln, Augsburg, Leipzig, Lyon, Marseille, Auxerre
+    762, 889, 947, 11172]);                                      // St. Mirren, Guimaraes, Besiktas, Famalicao
   const FIX = {
-    24: "#74bdf0", 110: "#74bdf0", 116: WHITE,       // Coventry and Man City sky blue, Newcastle
-    109: CLARET, 12: CLARET, 113: CLARET,            // Aston Villa, Burnley, West Ham
-    75: RED, 7549: YELLOW,                           // Wrexham, Al Nassr
-    131: WHITE, 139: WHITE, 156: WHITE,              // Real Madrid, Valencia, Elche
-    133: YELLOW, 143: RED, 144: RED, 174: RED,       // Villarreal, Osasuna, Athletic Bilbao, Rayo
-    148: BLUE, 152: "#5ab0ee",                       // Deportivo, Malaga
-    229: WHITE, 308: "#ed7212", 470: RED,            // Udinese, Venezia, Nice
-    888: RED, 909: YELLOW, 7573: GREEN, 946: YELLOW, // Benfica, Estoril, Moreirense, Fenerbahce
-    690: RED, 702: RED, 706: RED, 722: YELLOW,       // Ajax, Sparta Rotterdam, Willem II, Fortuna Sittard
-    1170: RED, 1185: YELLOW, 1176: YELLOW, 1200: YELLOW, // Standard, Sint-Truiden, Westerlo, Beveren
-    1788: CLARET, 762: WHITE, 767: BLUE, 14989: RED, // Sparta Praha, St. Mirren, St. Johnstone, Hamrun
+    10: "#3f74e0",                                   // Crystal Palace, blue and red
+    132: "#2f74e4", 134: "#e5333d",                  // Barcelona, Atletico Madrid
+    148: "#3378f0", 152: "#5ab0ee",                  // Deportivo, Malaga
+    308: "#ed7212", 7573: "#3bb56a",                 // Venezia, Moreirense
+    702: "#e5333d", 706: "#e5333d",                  // Sparta Rotterdam, Willem II
   };
 
   /* ---------------------------------------------------------- colour maths */
@@ -67,13 +65,18 @@
   const ALIKE = 0.13;
 
   /* the same colour, softened and then lightened until it reads on black.
-     A deep blue turns purple as it is lightened, so it is nudged back. */
+     Lightening bends some of them, so those are steered back: deep blue goes
+     purple, claret goes hot pink, pure yellow and green go neon. White and
+     black both come out white, because grey is the draw. */
   const lift = (h) => {
-    if (chroma(h) < 0.15) return lum(h) < 0.1 ? GREY : WHITE;
-    const c = toHsl(h);
+    if (chroma(h) < 0.15) return WHITE;
+    const c = toHsl(h), dark = c[2] < 0.4;
+    let cap = 0.86;
     if (c[0] > 220 && c[0] < 250) c[0] = 218;
-    c[1] = Math.min(c[0] > 95 && c[0] < 175 ? 0.6 : 0.86, c[1]);   // full green is neon
-    c[2] = Math.max(0.5, Math.min(0.68, c[2]));
+    else if (c[0] > 320 && c[0] < 355) { if (dark) cap = 0.45; else c[0] = 355; }
+    else if (c[0] > 52 && c[0] < 70) c[0] = 50;
+    else if (c[0] > 95 && c[0] < 185) cap = 0.6;
+    c[1] = Math.min(cap, c[1]); c[2] = Math.max(0.5, Math.min(0.68, c[2]));
     let o = fromHsl(c);
     while (lum(o) < 0.2 && c[2] < 0.8) { c[2] += 0.01; o = fromHsl(c); }
     return o;
@@ -126,16 +129,26 @@
     im.src = url;
   });
 
-  /* [colour, second colour] as they should be shown, or null. Never throws. */
-  async function of(url) {
-    if (!url) return null;
-    let k = load()[url];
-    if (!k) {
-      try { k = await read(url); } catch { return null; }
-      store[url] = k; save();
+  /* [colour, second colour] as they should be shown, or null. Never throws.
+     `official` is 365Scores' [home, away]. Its home colour is trusted when it
+     IS a colour. White or black is not taken at its word, because a striped
+     shirt is published as its white half (Sunderland, Atletico, Juventus), so
+     those are read off the badge, and the clubs that do play in white are in
+     FIX. The second colour is the official away shirt. */
+  async function of(url, official) {
+    const [home, away] = (official || []).map((c) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c.toLowerCase() : null));
+    const id = (/Competitors\/(\d+)/.exec(url || "") || [])[1];
+    let first = (WHITES.has(+id) && WHITE) || FIX[id] || (home && chroma(home) >= 0.15 ? home : null), badge = null;
+    if (!first && url) {
+      badge = load()[url];
+      if (!badge) {
+        try { badge = await read(url); store[url] = badge; save(); } catch { badge = null; }
+      }
     }
-    const fix = FIX[(/Competitors\/(\d+)/.exec(url) || [])[1]], first = lift(fix || k[0]);
-    return [first, k.filter(Boolean).map(lift).find((c) => apart(c, first) > ALIKE) || null];
+    first = first || (badge && badge[0]) || home;
+    if (!first) return null;
+    const f = lift(first);
+    return [f, [away, home, ...(badge || [])].filter(Boolean).map(lift).find((c) => apart(c, f) > ALIKE) || null];
   }
 
   /* home keeps its own colour; away gives way when the two look alike */
@@ -148,9 +161,9 @@
   }
 
   let turn = 0;
-  async function paint(homeCrest, awayCrest) {
+  async function paint(homeCrest, awayCrest, homeColors, awayColors) {
     const me = ++turn;
-    const [H, A] = await Promise.all([of(homeCrest), of(awayCrest)]);
+    const [H, A] = await Promise.all([of(homeCrest, homeColors), of(awayCrest, awayColors)]);
     if (me !== turn) return;                                   // a newer match is on the page
     const [h, a] = pair(H, A), s = document.documentElement.style;
     const ink = (c) => (lum(c) > 0.18 ? "#0c0d11" : "#fff");

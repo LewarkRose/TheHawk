@@ -266,3 +266,27 @@ select{line-height:1.4!important}
 .lg-row.is-live .st{color:#fff!important;background:var(--live);border-radius:99px;padding:3px 9px;text-align:center}
 /* a closed card is just its title: no gap held open under it */
 .sub.fold:not([open]) > summary .lede{margin-bottom:0!important}
+
+/* ============================= CLUB COLOURS =============================
+   hawk-kit.js reads --hc and --ac off the two badges. Until it has, or if it
+   cannot, everything falls back to home gold and away navy. */
+.hero:has(#cH){--h:var(--hc,transparent);--a:var(--ac,transparent)}
+.hero:has(#cH)::before{content:"";display:block;animation:none;transform:none;filter:none;opacity:1;position:absolute;inset:0 0 auto;height:380px;pointer-events:none;
+  background:radial-gradient(75% 330px at 0 150px,color-mix(in srgb,var(--h) 30%,transparent),transparent),
+    radial-gradient(75% 330px at 100% 150px,color-mix(in srgb,var(--a) 30%,transparent),transparent)}
+#cH{filter:drop-shadow(0 0 20px color-mix(in srgb,var(--hc,transparent) 50%,transparent))!important}
+#cA{filter:drop-shadow(0 0 20px color-mix(in srgb,var(--ac,transparent) 50%,transparent))!important}
+.b3 i.h{background:var(--hc,var(--gold))!important;box-shadow:none!important}
+.b3 i.a{background:var(--ac,var(--navy))!important;box-shadow:none!important}
+.b3k b:first-child{color:var(--hc,var(--gold-hi))!important}
+.b3k b:last-child{color:var(--ac,var(--navy-hi))!important}
+.pm.home .shirt:not(.face),.pm.home .shirt.face .no,.lu-tname .dot.home{background:var(--hc,var(--gold));color:var(--hk,#231a06)}
+.pm.away .shirt:not(.face),.pm.away .shirt.face .no,.lu-tname .dot.away{background:var(--ac,var(--navy));color:var(--ak,#06101f)}
+.pm.home:not(.subon) .shirt.face{border-color:var(--hc,var(--gold))}
+.pm.away:not(.subon) .shirt.face{border-color:var(--ac,var(--navy))}
+/* fade the wash out before its box ends, or it stops on a line */
+.hero:has(#cH)::before{-webkit-mask:linear-gradient(#000 45%,transparent);mask:linear-gradient(#000 45%,transparent)}
+/* `.pitch svg` is written for the pitch lines and was also stretching the
+   small icons in the players' tags across the whole marker */
+.pitch .ico svg{position:static;inset:auto;width:1em;height:1em;stroke:currentColor;stroke-width:2}
+.pitch .ico-card svg{stroke:none}

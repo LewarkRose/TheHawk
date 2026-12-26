@@ -19,13 +19,13 @@
 // Found 2026-12-02 by comparing every page's <script src> against this list,
 // which is the check that should have followed v7 and did not.
 // v9: the clean skin and the line icons, which every page now loads.
-const CACHE = "hawk-v10";
+const CACHE = "hawk-v11";
 const SHELL = ["./", "./index.html", "./builder/engine.js", "./builder/hawk-settle.js",
                "./hawk-logo.svg", "./icon.svg", "./favicon.svg", "./qr.js", "./manifest.webmanifest",
                // the rebuilt pages and the sheet and scripts they all share
                "./home/", "./today/", "./scores/", "./match/", "./live/", "./acca/", "./board/", "./vault/",
                "./assets/hawk.css", "./assets/hawk-clean.css", "./assets/hawk-icons.js", "./assets/hawk-nav.js", "./assets/hawk-bg.js", "./assets/hawk-fold.js",
-               "./assets/hawk-alerts.js", "./assets/hawk-acca.js", "./assets/hawk-lineups.js",
+               "./assets/hawk-alerts.js", "./assets/hawk-acca.js", "./assets/hawk-lineups.js", "./assets/hawk-kit.js",
                "./assets/hawk-table.js", "./assets/hawk-sync.js"];
 
 self.addEventListener("install", (e) => {

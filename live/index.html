@@ -169,6 +169,7 @@
 <script src="../assets/hawk-icons.js"></script>
 <script src="../builder/engine.js"></script>
 <script src="../assets/hawk-bg.js"></script>
+<script src="../assets/hawk-kit.js"></script>
 <script src="../assets/hawk-lineups.js"></script>
 <script src="../assets/hawk-fold.js"></script>
 <script src="../assets/hawk-alerts.js"></script>
@@ -362,6 +363,7 @@
 
   function moment(d) {
     $("#cH").src = d.homeCrest || ""; $("#cA").src = d.awayCrest || "";
+    if (window.HAWKKit) HAWKKit.paint(d.homeCrest, d.awayCrest);
     $("#nH").textContent = d.home;    $("#nA").textContent = d.away;
     $("#sc").innerHTML = `${d.score[0]}<em>–</em>${d.score[1]}`;
     $("#ckT").innerHTML = `<b>${esc(d.clock || "")}</b>${d.statusText ? ` · ${esc(d.statusText)}` : ""}`;

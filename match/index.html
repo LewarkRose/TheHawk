@@ -550,50 +550,6 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
        Counted from his STARTS where he has three or more, because a cameo
        says almost nothing about a starter; `basis` says which it used. Under
        three games it is not shown at all rather than shown as "1/1". */
-    /* RED MEANS THE BUILDER MARKS IT DOWN, NOT "HE MISSES A LOT".
-
-       Both chips coloured on the raw rate: under 40% was red. The builder does
-       not judge form that way and never has -- engine.js scores a leg against
-       the noise in a handful of games, because "0 of his last 6" against a 25%
-       chance is completely ordinary (a 25% leg misses six in a row 18% of the
-       time) while "1 of his last 8" against 70% means something. Scored in
-       points those look two apart; scored against their own standard error
-       they are -1.4 and -3.6.
-
-       So a 3-in-10 leg HAWK prices at 30% was painted RED beside a builder
-       quietly preferring it. engine.js exports formZ and formPenalty with the
-       comment "one definition ... two thresholds would put a warning on a leg
-       the builder was busy preferring. That is this app's most common bug" --
-       and the page had its own thresholds anyway. Found 2026-12-01 by audit.
-
-       Red now means exactly what the builder means by it: formPenalty below 1,
-       his record arguing with this chance. Green still needs a strong record,
-       so a thin one cannot read as a clean bill of health; everything else is
-       amber. The numbers in the chip are untouched. */
-    const formTone = (l) => {
-      const H = window.HAWK || {};
-      const pen = typeof H.formPenalty === "function" ? H.formPenalty(l) : 1;
-      if (pen < 1) return "r";
-      return (l.games ? l.hits / l.games : 0) >= 0.7 ? "g" : "a";
-    };
-    /* The UNIT is a parameter, not a patch on the finished sentence.
-
-       This took `formWhy(l).replace("games.", unit + ".")` at the call site,
-       and the sentence it builds ends "...of his last 10." — there is no
-       "games." in it, so the replace matched nothing and silently dropped the
-       distinction the old title carried. A cameo and a start are not the same
-       evidence, which is exactly why `basis` exists. Found 2026-12-01 in the
-       match-page audit; the bug was mine, from this morning. */
-    const formWhy = (l, unit) => {
-      const H = window.HAWK || {};
-      const z = typeof H.formZ === "function" ? H.formZ(l) : null;
-      const base = `Hit in ${l.hits} of his last ${l.games}${unit ? ` ${unit}` : ""}.`;
-      if (z == null) return `${base} Too few games to weigh against HAWK's ${pct(l.p, 0)}.`;
-      if (z < (H.FORM_HARD_Z ?? -3)) return `${base} Far below the ${pct(l.p, 0)} HAWK gives him — the builder marks this leg down hardest.`;
-      if (z < (H.FORM_SOFT_Z ?? -2)) return `${base} Below the ${pct(l.p, 0)} HAWK gives him by more than chance explains — the builder marks it down.`;
-      return `${base} In line with the ${pct(l.p, 0)} HAWK gives him, once a short record's noise is allowed for.`;
-    };
-
     const hitChip = (l) => {
       if (!l.recent || !l.recent.length || !(l.games >= 3)) return "";
       const r5 = l.recent.slice(0, 5);
@@ -1122,6 +1078,54 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
       text: `${m.home} v ${m.away} · ${plural(totals.parts, "match")}, ${plural(totals.legs, "leg")}, `
           + `fair ${odds(totals.fair)}.`,
     });
+  }
+
+  /* At page level because BOTH the leg list and the player card use these two.
+     They were declared inside the list's own function from 1 Dec, so opening
+     any player with a record threw "formTone is not defined" and the card never
+     appeared; only men with no record opened. Found 2026-12-26. */
+  /* RED MEANS THE BUILDER MARKS IT DOWN, NOT "HE MISSES A LOT".
+
+     Both chips coloured on the raw rate: under 40% was red. The builder does
+     not judge form that way and never has -- engine.js scores a leg against
+     the noise in a handful of games, because "0 of his last 6" against a 25%
+     chance is completely ordinary (a 25% leg misses six in a row 18% of the
+     time) while "1 of his last 8" against 70% means something. Scored in
+     points those look two apart; scored against their own standard error
+     they are -1.4 and -3.6.
+
+     So a 3-in-10 leg HAWK prices at 30% was painted RED beside a builder
+     quietly preferring it. engine.js exports formZ and formPenalty with the
+     comment "one definition ... two thresholds would put a warning on a leg
+     the builder was busy preferring. That is this app's most common bug" --
+     and the page had its own thresholds anyway. Found 2026-12-01 by audit.
+
+     Red now means exactly what the builder means by it: formPenalty below 1,
+     his record arguing with this chance. Green still needs a strong record,
+     so a thin one cannot read as a clean bill of health; everything else is
+     amber. The numbers in the chip are untouched. */
+  function formTone(l) {
+    const H = window.HAWK || {};
+    const pen = typeof H.formPenalty === "function" ? H.formPenalty(l) : 1;
+    if (pen < 1) return "r";
+    return (l.games ? l.hits / l.games : 0) >= 0.7 ? "g" : "a";
+  }
+  /* The UNIT is a parameter, not a patch on the finished sentence.
+
+     This took `formWhy(l).replace("games.", unit + ".")` at the call site,
+     and the sentence it builds ends "...of his last 10." — there is no
+     "games." in it, so the replace matched nothing and silently dropped the
+     distinction the old title carried. A cameo and a start are not the same
+     evidence, which is exactly why `basis` exists. Found 2026-12-01 in the
+     match-page audit; the bug was mine, from this morning. */
+  function formWhy(l, unit) {
+    const H = window.HAWK || {};
+    const z = typeof H.formZ === "function" ? H.formZ(l) : null;
+    const base = `Hit in ${l.hits} of his last ${l.games}${unit ? ` ${unit}` : ""}.`;
+    if (z == null) return `${base} Too few games to weigh against HAWK's ${pct(l.p, 0)}.`;
+    if (z < (H.FORM_HARD_Z ?? -3)) return `${base} Far below the ${pct(l.p, 0)} HAWK gives him — the builder marks this leg down hardest.`;
+    if (z < (H.FORM_SOFT_Z ?? -2)) return `${base} Below the ${pct(l.p, 0)} HAWK gives him by more than chance explains — the builder marks it down.`;
+    return `${base} In line with the ${pct(l.p, 0)} HAWK gives him, once a short record's noise is allowed for.`;
   }
 
   /* ================================================ a player's own record

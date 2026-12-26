@@ -29,27 +29,21 @@
   <div class="wrap">
     <span class="tag" id="tag"><span class="dot off"></span>Welcome back</span>
     <h1 class="moment mid">Every bet,<span class="q">priced honestly</span></h1>
-    <p class="said">HAWK prices every leg from its own simulation and tells you where Bet365 is
-      ahead of it. <b>Most nights nothing beats the price</b> — and it says so rather than
-      finding you something.</p>
+    <!-- where you stand, and nothing else -->
+    <div class="hm2" id="money" hidden></div>
     <div class="acts">
       <a class="btn gold" href="../scores/">Build a bet</a>
       <a class="btn ghost" href="../vault/">Open the Vault</a>
     </div>
-
-    <!-- where you stand, and nothing else -->
-    <div class="hmoney" id="money" hidden></div>
   </div>
 </header>
 
-<!-- The top five only. The whole card is twenty-odd competitions and Scores
+<!-- The top five and Europe only. The whole card is twenty-odd competitions and Scores
      already shows it; on the way in you want the games you would actually
      have an opinion about. -->
 <section class="calm">
   <div class="wrap">
-    <div class="lede"><h3><span class="emj">📅</span>Today</h3><span class="n" id="todayN">reading…</span>
-      <a href="../scores/">All scores →</a></div>
-    <div class="grid m3" id="today"><div class="m wide"><div class="skel">Reading today's card…</div></div></div>
+    <div id="today"><div class="lede"><h3>Today</h3><span class="n">reading…</span></div></div>
   </div>
 </section>
 
@@ -63,6 +57,7 @@
 <script src="../builder/engine.js"></script>
 <script src="../assets/hawk-bg.js"></script>
 <script src="../assets/hawk-alerts.js"></script>
+<script src="../assets/hawk-rows.js"></script>
 <script src="../assets/hawk-nav.js"></script>
 <script>
 /* The only thing this page works out for itself: where you stand. Read from
@@ -100,17 +95,11 @@
     const todayPl = todayBets.reduce((a, b) => a + betProfit(b), 0);
     const cls = (n) => (n > 0 ? " up" : n < 0 ? " dn" : "");
 
+    const signed = (n) => `${n > 0 ? "+" : ""}${money(n)}`;
     $("#money").innerHTML =
-      `<div><div class="k">Bankroll</div><div class="v g">${bank == null ? "—" : money(bank)}</div>
-        <div class="s">${plural(bets.length, "ticket")} logged</div></div>`
-      + `<div><div class="k">At risk</div><div class="v${atRisk ? " live" : ""}">${money(atRisk)}</div>
-        <div class="s">${pending.length ? plural(pending.length, "ticket") + " running" : "nothing running"}</div></div>`
-      + `<div><div class="k">Today</div><div class="v${cls(todayPl)}">${
-        todayBets.length ? `${todayPl > 0 ? "+" : ""}${money(todayPl)}` : "—"}</div>
-        <div class="s">${todayBets.length ? plural(todayBets.length, "ticket") + " settled" : "nothing settled yet"}</div></div>`
-      + `<div><div class="k">All time</div><div class="v${cls(net)}">${
-        settled.length ? `${net > 0 ? "+" : ""}${money(net)}` : "—"}</div>
-        <div class="s">${settled.length ? `across ${plural(settled.length, "ticket")}` : "nothing settled"}</div></div>`;
+      `<div class="c bank"><span>Bankroll</span><b>${bank == null ? "—" : money(bank)}</b></div>`
+      + `<div class="c${cls(todayPl)}"><span>Today</span><b>${todayBets.length ? signed(todayPl) : "—"}</b></div>`
+      + `<p>At risk <b>${money(atRisk)}</b> · All time <b class="${cls(net).trim()}">${settled.length ? signed(net) : "—"}</b></p>`;
     $("#money").hidden = false;
 
     const run = pending.length;
@@ -119,60 +108,76 @@
       : `<span class="dot off"></span>Welcome back`;
   }
 
-  /* ------------------------------------------------- today, top five only */
-  const esc = (s) => String(s == null ? "" : s)
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const hhmm = (iso) => { const t = Date.parse(iso); return Number.isFinite(t)
-    ? new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : ""; };
-  const band = (g) => (g.status === 3 ? "live" : g.status === 4 ? "done" : "next");
-  const localDay = () => { const d = new Date();
+  /* ---------------------------------------- top five and Europe, today and next
+     While anything is still to play today, today is the list. Once it is all
+     over (or there was nothing) the next day with a game goes on top and
+     today's results sit under it. The row itself is assets/hawk-rows.js, the
+     same one Scores draws. */
+  const R = window.HAWKRows;
+  const dayAt = (o) => { const d = new Date(); d.setDate(d.getDate() + o);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-
   const GROUPS = (window.HAWK && window.HAWK.LEAGUE_GROUPS) || [];
-  const TOP5 = new Set(((GROUPS.find((g) => g.key === "top5") || {}).leagues) || []);
+  // the top five and the three European cups: the ones worth an opinion on the way in
+  const MAIN = ["top5", "europe"].flatMap((k) => (GROUPS.find((g) => g.key === k) || {}).leagues || []);
+  const ko = (g) => Date.parse(g.kickoff || "") || 0;
+  const order = { live: 0, soon: 1, next: 1, done: 2 };
+
+  async function day(o) {
+    try {
+      return ((await window.HAWK.scores(dayAt(o))) || []).filter((g) => g && g.home && g.away && MAIN.includes(g.league));
+    } catch { return null; }                            // null: could not ask, which is not "no games"
+  }
+  const list = (games) => MAIN.map((l) => {
+    const r = games.filter((g) => g.league === l)
+      .sort((a, b) => order[R.band(a)] - order[R.band(b)] || ko(a) - ko(b));
+    return r.length ? R.section(l, r.map((g) => R.row(g)).join(""), `<span class="n">${r.length}</span>`) : "";
+  }).join("");
+  const head = (t, n, link) => `<div class="lede"><h3>${t}</h3>${n ? `<span class="n">${n}</span>` : ""}${
+    link ? `<a href="../scores/">All scores →</a>` : ""}</div>`;
+
+  let today = [], next = null, timer = 0;
+  function draw() {
+    const live = today.filter((g) => R.band(g) === "live").length;
+    const open = today.some((g) => R.band(g) !== "done");
+    let h = "";
+    if (open) h = head("Today", live ? `${live} in play` : `${plural(today.length, "game")}`, true) + list(today);
+    else {
+      if (next) h += head("Up next", next.word + (next.games.some((g) => !R.pick(g.id)) ? " · picks come nearer the time" : ""), true)
+        + list(next.games);
+      if (today.length) h += head("Today's results", "", !next) + list(today);
+    }
+    $("#today").innerHTML = h || `${head("Today", "", true)}<div class="m wide"><div class="skel">Nothing in the top five or Europe for the next few days.</div></div>`;
+  }
 
   async function card() {
+    clearTimeout(timer);
     if (!window.HAWK || !window.HAWK.scores) {
       $("#today").innerHTML = `<div class="m wide"><div class="skel">The model didn't load, so today's card can't be read.</div></div>`;
-      $("#todayN").textContent = "";
       return;
     }
-    let games = [];
-    try { games = await window.HAWK.scores(localDay()); } catch { games = []; }
-    games = (games || []).filter((g) => g && g.home && g.away && TOP5.has(g.league));
-
-    if (!games.length) {
-      $("#today").innerHTML = `<div class="m wide"><div class="skel">Nothing in the top five today.
-        <a href="../scores/" style="color:var(--gold-hi)">The rest of the card →</a></div></div>`;
-      $("#todayN").textContent = "";
+    const [t] = await Promise.all([day(0), R.load()]);
+    if (!t && !today.length) {
+      $("#today").innerHTML = `${head("Today", "", true)}<div class="m wide"><div class="skel">365Scores didn't answer just now. Trying again in a minute.</div></div>`;
+      timer = setTimeout(card, 60000);
       return;
     }
-    const live = games.filter((g) => band(g) === "live").length;
-    $("#todayN").textContent = `${live ? `${live} in play · ` : ""}${games.length} in the top five`;
-
-    const order = { live: 0, next: 1, done: 2 };
-    const ko = (g) => Date.parse(g.kickoff || 0) || 0;
-    const shown = games.slice().sort((a, b) => order[band(a)] - order[band(b)] || ko(a) - ko(b));
-
-    $("#today").innerHTML = shown.map((g) => {
-      const b = band(g), [sh, sa] = g.score || [];
-      const have = Number.isFinite(sh) && Number.isFinite(sa);
-      const mid = have ? `${sh}–${sa}` : (hhmm(g.kickoff) || "TBC");
-      const sub = b === "live" ? (g.clock || "live") : b === "done" ? "full time" : "kick-off";
-      const st = b === "live" ? "Live" : b === "done" ? "Full time" : "Upcoming";
-      const href = `${b === "live" ? "../live/" : "../match/"}`
-        + `?league=${encodeURIComponent(g.league || "")}&id=${encodeURIComponent(g.id)}`;
-      return `<a class="m${b === "live" ? " live" : ""}" href="${href}">
-        <div class="st"><span class="d"></span>${st}</div>
-        <div class="c"><div class="teams">
-            <div class="${have && sh < sa ? "lost" : ""}">${esc(g.home)}</div>
-            <div class="${have && sa < sh ? "lost" : ""}">${esc(g.away)}</div>
-          </div><div class="sc">${esc(mid)}<small>${esc(sub)}</small></div></div>
-        <div class="lg">${esc(g.league || "")}</div></a>`;
-    }).join("");
-
-    if (live) setTimeout(card, 60000);
+    if (t) today = t;
+    next = null;
+    if (!today.some((g) => R.band(g) !== "done")) {
+      for (let o = 1; o <= 4 && !next; o++) {
+        const g = await day(o);
+        if (g && g.length) {
+          const d = new Date(); d.setDate(d.getDate() + o);
+          next = { games: g, word: o === 1 ? "tomorrow" : d.toLocaleDateString("en-GB", { weekday: "long" }) };
+        }
+      }
+    }
+    draw();
+    const all = today.concat(next ? next.games : []);
+    R.repick(all, draw);
+    if (all.some((g) => ["live", "soon"].includes(R.band(g)))) timer = setTimeout(card, 60000);
   }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) clearTimeout(timer); else card(); });
 
   moneyStrip();
   card();

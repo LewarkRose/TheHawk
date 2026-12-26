@@ -69,6 +69,7 @@
 <script src="../assets/hawk-bg.js"></script>
 <script src="../assets/hawk-alerts.js"></script>
 <script src="../assets/hawk-table.js"></script>
+<script src="../assets/hawk-rows.js"></script>
 <script src="../assets/hawk-nav.js"></script>
 <script>
 /* ===========================================================================
@@ -91,29 +92,11 @@
   const pad = (n) => String(n).padStart(2, "0");
   const localDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const dayFrom = (o) => { const d = new Date(); d.setDate(d.getDate() + o); return localDay(d); };
-  const hhmm = (iso) => { const t = Date.parse(iso); return Number.isFinite(t)
-    ? new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : ""; };
   // "match" pluralises to "matches", not "matchs"
   const plural = (n, w) => `${n} ${w}${n === 1 ? "" : /(ch|sh|s|x|z)$/.test(w) ? "es" : "s"}`;
-  const pc100 = (a) => {
-    const v = a.map((x) => 100 * (x || 0)), r = v.map(Math.round);
-    let d = 100 - r.reduce((x, y) => x + y, 0);
-    while (d) { const i = v.map((x, k) => [Math.abs(x - r[k]), k]).sort((p, q) => q[0] - p[0])[0][1];
-      r[i] += d > 0 ? 1 : -1; d += d > 0 ? -1 : 1; }
-    return r;
-  };
-
-  /* 365Scores' statusGroup: 2 not started, 3 in play, 4 finished. The bands
-     are the ones you actually sort a day by. */
-  const band = (g) => {
-    if (g.status === 3) return "live";
-    if (g.status === 4) return "done";
-    // See the note in live/index.html: Date.parse(0) parses the string "0" as
-    // 1 Jan 2000, so `|| 0` never fired and a TBC fixture filed under "Next
-    // hour" instead of "Later".
-    const t = Date.parse(g.kickoff || "");
-    return Number.isFinite(t) && t - Date.now() <= 3600e3 ? "soon" : "next";
-  };
+  /* The row, the picks, the league colours and the bands are shared with Home:
+     assets/hawk-rows.js. */
+  const R = window.HAWKRows, band = R.band;
   const BANDS = [["all", "All"], ["live", "Live"], ["soon", "Next hour"],
                  ["next", "Later"], ["done", "Finished"]];
 
@@ -136,211 +119,31 @@
     GROUPS.forEach((gr, i) => (gr.leagues || []).forEach((l) => { m[l] = i; }));
     return (league) => (league in m ? m[league] : GROUPS.length);
   })();
-  const LEAGUE_ID = (() => {
-    const m = {};
-    for (const gr of GROUPS) Object.assign(m, gr.ids || {});
-    return (league) => m[league] || null;
-  })();
-  // 365Scores' own competition badge. onerror removes it rather than leaving a
-  // broken frame, so a competition it has no image for just shows its name.
-  const leagueBadge = (league) => {
-    const id = LEAGUE_ID(league);
-    return id
-      ? `<img class="lg-b" src="https://imagecache.365scores.com/image/upload/f_png,w_68,h_68,c_limit,q_auto:eco,dpr_2,d_Competitions:default.png/v3/Competitions/${encodeURIComponent(id)}" alt="" loading="lazy" onerror="this.remove()">`
-      : "";
-  };
+  const S = { day: dayFrom(0), games: [], group: "all", band: "all", comp: "all", timer: 0 };
 
-  const S = { day: dayFrom(0), games: [], preds: null, group: "all", band: "all", comp: "all", timer: 0 };
+  const predOf = (id) => R.pick(id);
 
-  /* HAWK's pre-match read, when the build saved one for this fixture */
-  async function predictions() {
-    if (S.preds) return S.preds;
-    try {
-      const r = await fetch("../data/predictions.json", { cache: "no-store" });
-      S.preds = r.ok ? await r.json() : {};
-    } catch { S.preds = {}; }
-    return S.preds;
-  }
-  // predictions.json is { updated, matches: { "<id>": { probs, level, kickoff } } }
-  const predOf = (id) => {
-    const m = S.preds && (S.preds.matches || S.preds.m);
-    return (m && m[String(id)]) || null;
-  };
-  const readOf = (id) => { const p = predOf(id); return p && p.probs ? p.probs : null; };
-
-  /* ⚡ The upset radar. `level` has been in predictions.json all along —
-     0 low, 1 medium, 2 high, 3 very high — and this page fetched it and
-     ignored it. Across a real day: 151 low, 63 medium, 49 high, 21 very
-     high, so a quarter of the card is 2+. Level 3 is the loud one and 2 is
-     a nudge, because a flag on a quarter of the rows is not a flag. */
-  const UPSET_SAY = ["", "", "High — the favourite is beatable here",
-                     "Very high — HAWK rates the underdog's chances well above the price"];
-  const upsetFlag = (id) => {
-    const p = predOf(id);
-    const lv = p && Number.isFinite(p.level) ? p.level : null;
-    if (!(lv >= 2)) return `<span class="upf"></span>`;
-    return `<span class="upf lv${lv}" title="Upset radar · ${esc(UPSET_SAY[lv])}">⚡</span>`;
-  };
-
-  /* The minute mark, split off so it can blink on its own — a clock's colon,
-     not an alarm. Escaped FIRST and only then split, so nothing a feed sends
-     can reach the page through the one place here that writes a tag.
-
-     The mark has to be the last character, which is what makes this right
-     rather than merely clever: "19'" and "45+2'" tick, "HT" has no mark and
-     stays still. A half-time row is not a running clock and should not
-     pretend to be one. */
-  const liveClock = (c) => {
-    const t = esc(c || "Live");
-    return t.endsWith("'") ? `${t.slice(0, -1)}<i class="ap">'</i>` : t;
-  };
-
+  /* What only this page puts on a row: the ticket if you have money on it, the
+     XI mark (filled in by xiSweep below) and the bell. The bell cannot stand
+     for the ticket: a lit bell means "alerts on", which you get by asking OR
+     by having a bet. Finished matches have nothing left to wait for. */
   function row(g) {
-    const b = band(g), [sh, sa] = g.score || [];
-    const have = Number.isFinite(sh) && Number.isFinite(sa);
-    const hc = have && sh < sa ? " lost" : "", ac = have && sa < sh ? " lost" : "";
-    const mid = have ? `${sh}<em>–</em>${sa}` : b === "done" ? "–<em>–</em>–" : "v";
-    /* The kick-off is already in the left rail. Printing it again here put
-       the same "21:00" twice on 13 of the 14 rows on the card -- once faint
-       on the left and once at 17px on the right -- which is the single
-       loudest thing making a board look unfinished. This column's job is
-       what the match is DOING: a clock while it runs, FT when it is over.
-       Before kick-off it has nothing to say, so it says nothing. TBC is the
-       one exception: with no kick-off time the left rail is empty too, and
-       a row has to state that the time is unknown rather than look blank. */
-    const state = b === "live" ? liveClock(g.clock)
-      : b === "done" ? "FT"
-      : hhmm(g.kickoff) ? "" : "TBC";
-    const href = `${b === "live" ? "../live/" : "../match/"}`
-      + `?league=${encodeURIComponent(g.league || "")}&id=${encodeURIComponent(g.id)}`;
-
-    /* HAWK's read: the bar for the shape, then one line naming who it
-       favours. Three figures on eighty rows is a wall of digits; a name and
-       a number is the same thing said the way you would say it. All three
-       are still on the bar's tooltip. */
-    const pr = predOf(g.id);
-    const p = pr && pr.probs ? pr.probs : null;
-    let read = `<span class="read3"><span class="sbar none"></span></span>`;
-    if (p) {
-      const v = pc100([p.home, p.draw, p.away]);
-      const top = v.indexOf(Math.max(...v));
-      /* "Newcastle United 38%" is a thin thing to call a favourite, and it
-         read oddly next to "Crystal Palace 62% not to lose" on the same row.
-         Under 40%, or within 5 points of the other side, nobody is favourite
-         and the line says so instead of pretending. */
-      const spread = Math.abs(v[0] - v[2]);
-      const tossUp = v[top] < 40 || (top !== 1 && spread <= 5);
-      const favName = tossUp ? "Toss-up" : [g.home, "Draw", g.away][top];
-      const favCls = tossUp ? " q" : top === 0 ? " h" : top === 2 ? " a" : "";
-
-      /* The radar, in the same voice: which side is the underdog and how
-         often they come out of it without losing — their own win plus the
-         draw. Both figures come from this same saved read, so the line can
-         never disagree with the bar above it. */
-      const lv = Number.isFinite(pr.level) ? pr.level : null;
-      const dogIsHome = (p.home || 0) < (p.away || 0);
-      const dogName = dogIsHome ? g.home : g.away;
-      const notLose = Math.round(100 * ((dogIsHome ? p.home : p.away) + (p.draw || 0)));
-      const ups = lv >= 2
-        ? `<span class="ups" title="Upset radar · ${esc(UPSET_SAY[lv] || "")}">
-             <span class="${lv >= 3 ? "lv3" : ""}">⚡</span><span class="ar">${dogIsHome ? "◀" : "▶"}</span>
-             <span class="nm">${esc(dogName)}</span><b>${notLose}% not to lose</b></span>`
-        : "";
-
-      /* favCls goes on the LINE as well as on the figure: home is the left of
-         the row and away is the right, so the read sits under the side it is
-         picking. The eagle walks to whoever it fancies, and a glance down the
-         card tells you which way a league is leaning without reading a word.
-         A toss-up has no side to stand on, so it stays in the middle. */
-      /* ===================================== FINISHED: HAWK MARKS ITSELF
-         Once a match is over, "River Plate 62%" is a prediction with nothing
-         at stake — the result is RIGHT THERE two inches to the left. So a
-         finished row stops forecasting and starts reporting: all three of
-         HAWK's figures, a tick or a cross against what actually happened,
-         and whether the upset radar earned its flag.
-
-         It is the only place HAWK grades itself in the open, on every row,
-         whether it looks good or not. A ✗ next to 42% is the whole point:
-         a model that only shows you its hits is a model you cannot read. */
-      if (b === "done" && have) {
-        const got = sh > sa ? 0 : sh === sa ? 1 : 2;        // what the match did
-        const hit = top === got;
-        const hd = ["H", "D", "A"];
-        const trio = v.map((n, i) => `<span${i === got ? ' class="was"' : ""}>${
-          hd[i]}<b>${n}</b></span>`).join("<i>·</i>");
-        /* The radar's own verdict, scored on its own terms: it never says the
-           underdog WINS, it says they are live — so not losing is the call,
-           and that is what it gets marked on. */
-        const dogSurvived = dogIsHome ? sh >= sa : sa >= sh;
-        const radar = lv >= 2
-          ? `<span class="verdict ${dogSurvived ? "hit" : "miss"}"><span class="lt">⚡</span>${
-              dogSurvived ? `called it · <b>${notLose}%</b>` : "missed"}</span>`
-          : "";
-        /* hit/miss goes on the element as well as into the tick, so the ROW
-           can carry it: a finished card then reads as a column of greens and
-           reds down its left edge, which is HAWK's day at a glance and the
-           same thing the tick says one row at a time. */
-        read = `<span class="read3 done ${hit ? "hit" : "miss"}" title="HAWK before kick-off: ${esc(g.home)} ${v[0]}% · draw ${v[1]}% · ${esc(g.away)} ${v[2]}%">
-          <span class="sbar"><i class="h" style="flex:${p.home || 0}"></i><i class="d" style="flex:${
-            p.draw || 0}"></i><i class="a" style="flex:${p.away || 0}"></i></span>
-          <span class="trio"><span class="mark">🦅</span>${trio}<i class="${
-            hit ? "ok" : "no"}">${hit ? "✓" : "✗"}</i></span>
-          ${radar}</span>`;
-      } else {
-        read = `<span class="read3${favCls}" title="HAWK before kick-off: ${esc(g.home)} ${v[0]}% · draw ${v[1]}% · ${esc(g.away)} ${v[2]}%">
-          <span class="sbar"><i class="h" style="flex:${p.home || 0}"></i><i class="d" style="flex:${
-            p.draw || 0}"></i><i class="a" style="flex:${p.away || 0}"></i></span>
-          <span class="say${favCls}"><span class="mark">🦅</span>
-            <span class="nm">${esc(favName)}</span>${tossUp ? "" : `<b>${v[top]}%</b>`}</span>
-          ${ups}</span>`;
-      }
-    }
-
-    const crest = (u) => (u ? `<img src="${esc(u)}" alt="" onerror="this.remove()">` : "");
-    const followed = window.HAWKAlerts && window.HAWKAlerts.followState(g.id);
-    // before kick-off the bell arms the LINEUPS, not the goals — see the click
-    // handler. `watched` is that alert already set; `pre` is "it could be".
+    const b = band(g), A = window.HAWKAlerts;
+    const followed = A && A.followState(g.id);
+    const bet = !!(followed && followed.bet);
     const pre = b !== "live" && b !== "done";
-    const watched = !!(window.HAWKAlerts && window.HAWKAlerts.isWatched(g.id));
-
-    return `<a class="lg-row is-${b}" href="${href}">
-      <span class="t">${esc(hhmm(g.kickoff))}</span>
-      <span class="h${hc}"><span>${esc(g.home)}</span>${crest(g.homeCrest)}</span>
-      <span class="s">${mid}</span>
-      <span class="a${ac}">${crest(g.awayCrest)}<span>${esc(g.away)}</span></span>
-      <span class="st">${state}</span>
-      <!-- Money on it. The bell cannot say this: a lit bell means "alerts on",
-           which you get by asking for them OR by having a bet, and those are
-           not the same thing to look at a card and want to know. -->
-      <span class="tkt">${followed && followed.bet
-        ? `<i title="You have a bet on this match">🎟</i>` : ""}</span>
-      <!-- Filled in by xiSweep() below, and only for the handful of matches
-           where the answer can change in the next hour. Empty until then. -->
-      <span class="xi" data-xi="${esc(g.id)}"></span>
-      <button class="fol-b${followed && (followed.on || followed.bet) || watched ? " on" : ""}" type="button"
-        data-bell="${esc(g.id)}" title="${followed && followed.bet
-          ? "You have a bet on this match — its alerts stay on"
+    const watched = !!(A && A.isWatched(g.id));
+    const on = !!(followed && followed.on);
+    const tools = (bet ? `<i class="tkt" title="You have a bet on this match">🎟</i>` : "")
+      + (b === "done" ? "" : `<span class="xi" data-xi="${esc(g.id)}"></span>
+        <button class="fol-b${on || bet || watched ? " on" : ""}" type="button" data-bell="${esc(g.id)}" title="${
+          bet ? "You have a bet on this match — its alerts stay on"
           : watched ? "Waiting on the XIs, then goals. Click to turn off."
-          : followed && followed.on ? "Alerts on. Click to turn off."
+          : on ? "Alerts on. Click to turn off."
           : pre ? "Tell me when both XIs are confirmed, then goals and red cards"
-          : "Goals and red cards on this match"}">🔔</button>
-      <!-- HAWK's read goes UNDERNEATH, on its own line, and it is last in the
-           markup so the grid can put it there: the fixture and the score get
-           the full width of the row to themselves, and the prediction stops
-           competing with them for the same horizontal band. -->
-      ${read}</a>`;
+          : "Goals and red cards on this match"}">🔔</button>`);
+    return R.row(g, { tools });
   }
-
-  /* A colour per competition, so a long card can be scanned by colour as well
-     as by name. The big ones are chosen to sit near their own branding; every
-     other competition takes one from the list by its name, so it is the same
-     colour every day. Decoration only: it says which league, never how good. */
-  const HUE = { "Premier League": "#a57bff", "La Liga": "#ff6b5e", "Serie A": "#4aa3ff", "Bundesliga": "#ff5470",
-    "Ligue 1": "#5fd6c4", "Champions League": "#6f8bff", "Europa League": "#ff9a4d", "Conference League": "#4fd486",
-    "Championship": "#ffb45e", "FA Cup": "#ff6b7f", "EFL Cup": "#5fd68f", "Maltese Premier League": "#ff6b6b" };
-  const HUES = ["#4aa3ff", "#5fd6c4", "#ff9a4d", "#a57bff", "#4fd486", "#ff7fa8", "#6f8bff", "#ffb45e"];
-  const leagueHue = (name) => HUE[name]
-    || HUES[[...String(name)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length];
 
   const chip = (attr, key, label, { icon = "", n = null, on = false, dead = false } = {}) =>
     `<button type="button" data-${attr}="${esc(key)}" aria-pressed="${String(on)}"${dead ? " disabled" : ""}>${
@@ -446,11 +249,9 @@
 
     // a cup has no table — the same panel draws its bracket, so the button says so
     const cups = ((window.HAWK.LEAGUE_GROUPS || []).find((g) => g.key === "cups") || {}).leagues || [];
-    $("#board").innerHTML = groups.map((gr) => `<section class="lg-sec" style="--lc:${leagueHue(gr.name)}">
-      <div class="lg-h">${leagueBadge(gr.name)}<h3>${esc(gr.name)}</h3><span class="n">${gr.l.length}</span>
-        <button class="tbtn" type="button" data-table="${esc(gr.name)}">${
-          cups.includes(gr.name) ? "Bracket" : "Table"}</button></div>
-      ${gr.l.map(row).join("")}</section>`).join("");
+    $("#board").innerHTML = groups.map((gr) => R.section(gr.name, gr.l.map(row).join(""),
+      `<span class="n">${gr.l.length}</span><button class="tbtn" type="button" data-table="${esc(gr.name)}">${
+        cups.includes(gr.name) ? "Bracket" : "Table"}</button>`)).join("");
     xiSweep(list);
     /* The alert strip is mounted before any of this has been fetched, so its
        lookup found nothing and its kick-off column came up blank until the
@@ -547,15 +348,18 @@
       $("#said").textContent = "The model didn't load, so the card can't be read.";
       return;
     }
-    await predictions();
+    await R.load();
     let g;
     try { g = await window.HAWK.scores(S.day); }
     catch { $("#said").textContent = "365Scores didn't answer just now. Try again in a moment."; return; }
     S.games = (g || []).filter((x) => x && x.home && x.away);
     headline();
     paint();
+    // in the last hour the picks are made again, one match at a time
+    R.repick(S.games, () => paint());
     clearTimeout(S.timer);
-    if (S.games.some((x) => band(x) === "live")) S.timer = setTimeout(load, 60000);
+    const near = S.games.some((x) => band(x) === "soon");
+    if (near || S.games.some((x) => band(x) === "live")) S.timer = setTimeout(load, 60000);
   }
 
   /* -------------------------------------------------------------- events */

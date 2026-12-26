@@ -76,7 +76,8 @@
     equal: '<path d="M6 9.500h12M6 14.500h12"/>',
     ruler: '<path d="M4 19V5l15 14zM8 15v-2.500L10.700 15z"/>',
     foul: '<path d="M4 13h7l2.500-3 6 1.500L16 18H4zM8 6v3M12 5v2"/>',
-    hawk: '<path d="M12 4l7 2.500V12c0 4-3 6.700-7 8-4-1.300-7-4-7-8V6.500zM8 10l4 2 4-2M12 12v4"/>',
+    // the HAWK badge itself, filled: the outline version read as a plain shield
+    hawk: '<path transform="translate(1.5 1.2) scale(.328)" fill="currentColor" stroke="none" fill-rule="evenodd" d="M32 1 62 10V36C62 50 48 60 32 63 16 60 2 50 2 36V10ZM32 15 28 21 32 25 36 21ZM30 27 6 17 13 26 6 28 16 34 30 39ZM34 27V39L48 34 58 28 51 26 58 17ZM28 42 32 54 36 42 32 45Z"/>',
     puzzle: '<path d="M5 9h4a2 2 0 1 1 4 0h5v4a2 2 0 1 0 0 4v3H5z"/>',
     whistle: '<circle cx="9" cy="14" r="5"/><path d="M9 9h11v3.500h-6M12 4v2"/>',
     screen: '<rect x="4" y="6" width="16" height="11" rx="2"/><path d="M9 20h6"/>',

@@ -6,8 +6,8 @@
    so this is that shape in the new language rather than a new idea:
 
      · the summary row is only what you scan for — position, badge, name,
-       form, points. Everything else is one tap down. A nine-column grid is
-       a spreadsheet; this is a list you read.
+       form, played, goal difference, points. The rest is one tap down. A
+       nine-column grid is a spreadsheet; this is a list you read.
      · All / Home / Away, because "who is best at home" is a different
        question and the feed answers it (standings type 1, 2, 3).
      · a game being played right now is folded in as it stands, with ▲▼ for
@@ -369,22 +369,25 @@
       const dest = r.dest && t.dest[r.dest];
       const gd = r.gf - r.ga, gpg = r.p ? (r.gf + r.ga) / r.p : 0;
       const hot = gpg >= 3.5;
-      return `<details class="lteam${isHl(r.name) ? " hl" : ""}"${isHl(r.name) ? " open" : ""}>
+      const box = (k, v, c = "") => `<span class="bx${c}"><i>${k}</i><b>${v}</b></span>`;
+      return `<details class="lteam${isHl(r.name) ? " hl" : ""}${dest ? " zone" : ""}"${isHl(r.name) ? " open" : ""}${
+        dest ? ` style="--z:${esc(dest.color)}"` : ""}>
         <summary class="trow">
-          <span class="lp">${dest ? `<i class="tdst" style="background:${esc(dest.color)}" title="${esc(dest.name)}"></i>` : ""}${pos}${
-            move > 0 ? '<b class="up">▲</b>' : move < 0 ? '<b class="dn">▼</b>' : ""}</span>
+          <span class="lp"${dest ? ` title="${esc(dest.name)}"` : ""}>${pos}</span>
           <img class="lc" src="${esc(r.crest)}" alt="" onerror="this.style.visibility='hidden'">
-          <span class="ln">${esc(r.name)}</span>
-          ${r.live ? `<em class="tl ${r.live.res}">${r.live.clock === "FT" ? "" : "● "}${
-            esc(r.live.text)}<small>${esc(r.live.clock)}</small></em>` : ""}
-          <span class="lform">${formHTML(r.form, true)}</span>
+          <span class="ln"><span class="nm">${esc(window.HAWKRows ? window.HAWKRows.nm(r.name) : r.name)}${
+            move > 0 ? '<b class="up">▲</b>' : move < 0 ? '<b class="down">▼</b>' : ""}</span>${
+            r.live ? `<em class="tl ${r.live.res}">${r.live.clock === "FT" ? "" : "● "}${
+              esc(r.live.text)}<small>${esc(r.live.clock)}</small></em>` : ""}${formHTML(r.form, true)}</span>
+          <span class="lx">${r.p}</span>
+          <span class="lx gd">${gd > 0 ? "+" : ""}${gd}</span>
           <span class="lpts">${r.pts}</span>
         </summary>
         <div class="lopen">
-          Played <b>${r.p}</b> · won <b>${r.w}</b>, drew <b>${r.d}</b>, lost <b>${r.l}</b><br>
-          Scored <b>${r.gf}</b>, conceded <b>${r.ga}</b> — goal difference <b>${gd > 0 ? "+" : ""}${gd}</b><br>
-          <span class="${hot ? "hot" : ""}">Their games average <b class="${hot ? "hot" : ""}">${gpg.toFixed(1)} goals</b></span>${
-            hot ? " — one to look at for an over" : gpg && gpg <= 2.2 ? " — tight games" : ""}
+          <div class="bxs">${box("Won", r.w, " w")}${box("Drew", r.d)}${box("Lost", r.l, " l")}${
+            box("Scored", r.gf)}${box("Conceded", r.ga)}</div>
+          <p>Their games average <b class="${hot ? "hot" : ""}">${gpg.toFixed(1)} goals</b>${
+            hot ? " — one to look at for an over" : gpg && gpg <= 2.2 ? " — tight games" : ""}</p>
         </div></details>`;
     }).join("");
 
@@ -394,9 +397,10 @@
     return `<div class="ltable">${showName && t.name ? `<h4 class="tname">${esc(t.name)}</h4>` : ""}
       ${moving ? `<p class="note" style="margin:0 0 10px">● Live — today's games are in the table as
         they stand, and it updates while this is open.</p>` : ""}
-      <p class="note" style="margin:0 0 6px">Tap a team for its goals and how its games have gone.</p>
+      <div class="tcols"><span>Team</span><i>P</i><i class="gd">GD</i><i class="pt">Pts</i></div>
       ${body}
-      ${legend ? `<div class="tleg">${legend}</div>` : ""}</div>`;
+      ${legend ? `<div class="tleg">${legend}</div>` : ""}
+      <p class="note" style="margin:12px 0 0">Tap a team for its goals and results.</p></div>`;
   }
 
   async function paint() {
@@ -496,8 +500,9 @@
 
     const el = document.createElement("div");
     el.className = "tpanel";
-    el.innerHTML = `<div class="in" role="dialog" aria-label="${esc(league)}">
-      <div class="hd"><h3>${esc(league)}</h3>
+    const R = window.HAWKRows;           // the league's colour and badge, same as its card on Scores
+    el.innerHTML = `<div class="in" role="dialog" aria-label="${esc(league)}"${R ? ` style="--lc:${R.hue(league)}"` : ""}>
+      <div class="hd">${R ? R.badge(league) : ""}<h3>${esc(league)}</h3>
         <button class="x" type="button" aria-label="Close">✕</button></div>
       <div id="tblBody"><p class="note" style="margin:0">Reading the table…</p></div>
     </div>`;

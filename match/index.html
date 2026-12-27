@@ -2299,25 +2299,26 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
          keeps the most of every euro, so it is where the build should start; the
          ladder used to name it and leave you to find it and tap it. A one-leg
          build is skipped (a "straight" single is not the ticket anyone asks this
-         page for), and so is the rung you are already on. Only once a match: tap
-         another rung and it stays where you put it. */
+         page for). Only once a match: tap another rung and it stays there.
+
+         AND IT HOLDS STILL. This took whichever rung was ahead at that second,
+         and forgot it on refresh, so a price moving by a cent sent the same
+         match from 5.00 to 2.25 to 2.00 on three refreshes (Lewzu, 27 Dec). See
+         abBest and abMemo. */
+      const memo = abMemo(), pick = abBest(live, memo.auto) || best;
       if (abAutoFor !== S.id) {
-        const pool = live.filter((r) => r.legs >= 2 && !r.short);
-        const top = pool.length ? pool.reduce((a, r) =>
-          (rate(r) > rate(a) || (rate(r) === rate(a) && r.p > a.p) ? r : a)) : null;
         // only counts once there was something to choose from: a first paint
         // before the match is read has no builds and must not use the turn up
-        if (top) {
+        if (pick && pick.legs >= 2) {
           abAutoFor = S.id;
-          if (Math.abs((+AB.target || 0) - top.rung) > 0.001) {
-            AB.target = top.rung; abSave(); abOpts = []; abAt = 0; abControls();
+          if (memo.auto !== pick.rung) abMemo({ auto: pick.rung });
+          const want = memo.hand != null ? memo.hand : pick.rung;
+          if (Math.abs((+AB.target || 0) - want) > 0.001) {
+            AB.target = want; abSave(); abOpts = []; abAt = 0; abControls();
             return;
           }
         }
       }
-      // the one the tick and the label mean: best among the real tickets
-      const pick = live.filter((r) => r.legs >= 2 && !r.short)
-        .reduce((a, r) => (!a || rate(r) > rate(a) || (rate(r) === rate(a) && r.p > a.p) ? r : a), null) || best;
       const byLegs = abLadderView === "legs";
       const order = byLegs
         ? [...rows].sort((a, b) => (a.legs || 99) - (b.legs || 99) || (a.rung || 0) - (b.rung || 0))
@@ -2338,9 +2339,9 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
             return head + `<button type="button" class="rrow${on ? " on" : ""}${pick === r ? " best" : ""}"
               data-aim="${r.rung}" aria-pressed="${String(on)}"
               title="${plural(r.legs, "leg")} at about ${odds(r.b)} · HAWK makes it ${pct(r.p, 0)} · €${
-              Math.min(1, r.back).toFixed(2)} back for every €1 staked">
+              Math.min(1, r.back).toFixed(2)} back for every €1 staked${pick === r ? ". HAWK’s pick: within 3 cents it takes the likelier ticket, and it stays put unless another gets clearly better" : ""}">
               <b>${r.rung ? `${r.rung.toFixed(2)}+` : "Any"}</b><i>${r.legs}</i><i>${pct(r.p, 0)}</i><i>€${
-              Math.min(1, r.back).toFixed(2)}${pick === r ? ` <s>best</s>` : ""}</i></button>`;
+              Math.min(1, r.back).toFixed(2)}${pick === r ? ` <s>pick</s>` : ""}</i></button>`;
           }).join("");
     };
     if (now) run(); else abCostTimer = setTimeout(run, 140);
@@ -2449,6 +2450,30 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
   const AB_RUNGS = [1.5, 1.75, 2, 2.25, 2.5, 3, 4, 5];
   // which match the best rung was last picked for, and how the ladder is ordered
   let abAutoFor = null;
+  /* THE BEST RUNG, WITHOUT THE JITTER. "You keep" is an estimate and two rungs
+     a cent or two apart are the same rung, so anything within 3 cents of the
+     top counts as level and the one likelier to land wins. The rung already
+     chosen for this match (`held`) stays until another is more than 5 cents
+     better, or it can no longer be built. */
+  const AB_LEVEL = 0.03, AB_HOLD = 0.05;
+  const abBest = (rows, held) => {
+    const pool = rows.filter((r) => r.back > 0 && r.legs >= 2 && !r.short);
+    if (!pool.length) return null;
+    const rate = (r) => Math.min(1, r.back), top = Math.max(...pool.map(rate));
+    const h = pool.find((r) => r.rung === held);
+    if (h && rate(h) >= top - AB_HOLD) return h;
+    return pool.filter((r) => rate(r) >= top - AB_LEVEL).reduce((a, r) => (r.p > a.p ? r : a));
+  };
+  // per match: the rung HAWK chose (auto) and the price you set yourself (hand)
+  const abMemo = (put) => {
+    let all = [];
+    try { const v = JSON.parse(localStorage.getItem("hawk.abRung") || "[]"); if (Array.isArray(v)) all = v; } catch { /* none */ }
+    const id = String(S.id), mine = (all.find((x) => x && x[0] === id) || [])[1] || {};
+    if (!put) return mine;
+    const now = { ...mine, ...put };
+    try { localStorage.setItem("hawk.abRung", JSON.stringify([[id, now], ...all.filter((x) => x && x[0] !== id)].slice(0, 40))); } catch { /* private */ }
+    return now;
+  };
   let abLadderView = (() => { try { return localStorage.getItem("hawk.ladderView") === "legs" ? "legs" : "price"; } catch { return "price"; } })();
 
   function abShow(t, nth) {
@@ -3725,6 +3750,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
     const aimBtn = e.target.closest("[data-aim]");
     if (aimBtn) {
       AB.target = +aimBtn.dataset.aim;          // 0 = "any odds": build the likeliest it can
+      abMemo({ hand: AB.target });
       abSave(); abOpts = []; abAt = 0; abControls();
       return;
     }
@@ -3945,6 +3971,7 @@ body.drawn .fxdock{opacity:0;transform:translateY(10px);pointer-events:none}
   document.addEventListener("input", (e) => {
     if (e.target.id !== "ab-slider") return;
     AB.target = Math.round(fromSlider(+e.target.value) * 20) / 20;   // to the nearest 0.05
+    abMemo({ hand: AB.target });
     abSave();
     abOpts = []; abAt = 0;
     // only the number and the sentence redraw, so the slider keeps the thumb

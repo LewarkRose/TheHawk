@@ -67,13 +67,47 @@
   };
   const bank = () => { const n = parseFloat(localStorage.getItem("hawk_bankroll")); return Number.isFinite(n) ? n : null; };
 
+  /* THE RUNNING TICKET as paper, for the drawer below and for Today. It is the
+     Vault's ticket (betRow in vault/index.html, .rcpt.tix in hawk-clean.css)
+     without the buttons; if the paper changes there, change it here.
+     Labels come in raw and are escaped here. A leg is { label, state }; a
+     match heading inside an acca is { group, when }. */
+  const TIXMARK = `<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M32 1 62 10V36C62 50 48 60 32 63 16 60 2 50 2 36V10ZM32 15 28 21 32 25 36 21ZM30 27 6 17 13 26 6 28 16 34 30 39ZM34 27V39L48 34 58 28 51 26 58 17ZM28 42 32 54 36 42 32 45Z"/></svg>`;
+  const TIXLEG = { won: ["w", "✓"], lost: ["l", "✗"], void: ["v", "∅"], unknown: ["u", "?"] };
+  const tixBars = (id) => {
+    let x = 7, at = 0, d = "";
+    for (const c of String(id)) x = (x * 31 + c.charCodeAt(0)) % 2147483647;
+    for (let i = 0; i < 47; i++) {
+      x = (x * 48271) % 2147483647;
+      const w = 1 + (x >> 8) % 3;
+      if (i % 2 === 0) d += `M${at} 0h${w}v10h-${w}z`;
+      at += w;
+    }
+    return `<svg class="tix-bars" viewBox="0 0 ${at} 10" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
+  };
+  function ticket(b, { href, head = "Running", live = false, title, sub = "", legs = [], foot = null }) {
+    return `<a class="rcpt tix pend${live ? " live" : ""}" href="${esc(href)}"><div class="tix-p"><div class="tix-a">
+      <div class="tix-h">${TIXMARK}<b>HAWK BET TICKET</b><span>${live ? "<i></i>" : ""}${esc(head)}</span></div>
+      <div class="rhd"><h4>${esc(title || "Ticket")}</h4>${sub ? `<div class="rwhen">${esc(sub)}</div>` : ""}</div>
+      ${legs.length ? `<ul class="rlegs">${legs.map((l) => {
+        if (l.group) return `<li class="tix-g"><b>${esc(l.group)}</b><i>${esc(l.when || "")}</i></li>`;
+        const [c, m] = TIXLEG[l.state] || ["o", "·"];
+        return `<li><span class="rtk ${c}">${m}</span><span class="lb">${esc(l.label)}</span></li>`;
+      }).join("")}</ul>` : ""}
+      </div><div class="tix-b"><div class="tix-n">
+        <div><span>Stake</span><b>${money(b.stake)}</b></div>
+        <div><span>Price</span><b>${(+b.odds || 0).toFixed(2)}</b></div>
+        <div><span>To return</span><b>${money(b.potentialReturn)}</b></div>
+      </div><div class="tix-c">${tixBars(b.id)}${foot
+        ? `<div><span>${esc(foot[0])}</span><b>${esc(foot[1])}</b></div>` : ""}</div></div></div></a>`;
+  }
+
   let drawer = null;
   function drawerHTML() {
     const open = bets().filter((b) => b && b.status === "PENDING");
     const atRisk = open.reduce((a, b) => a + (+b.stake || 0), 0);
     const couldWin = open.reduce((a, b) => a + (+b.potentialReturn || 0), 0);
     const bk = bank();
-    const MARK = { won: ["w", "✓"], lost: ["l", "✗"], void: ["v", "∅"] };
     return `<div class="dhd"><h4>🎟 My bets</h4>
         <button type="button" class="x" data-dclose title="Close">✕</button></div>
       ${open.length ? `<div class="dsum">
@@ -82,22 +116,17 @@
           <div><span class="k">Bankroll</span><span class="v">${bk == null ? "—" : money(bk)}</span></div>
         </div>` : ""}
       <div class="dlist">${open.length ? open.map((b) => {
-        const where = [...new Set((b.legs || []).map((l) => l.fixture).filter(Boolean))].join(" · ");
-        const hawk = (b.legs || []).flatMap((l) => (l.hawk && l.hawk.legs) || []);
-        const done = hawk.filter((h) => h.result === "won").length;
-        return `<a class="dbet" href="../vault/?mine=1">
-          <div class="t"><span class="nm">${esc(where || "Ticket")}</span>
-            <span class="od">${(+b.odds || 0).toFixed(2)}</span></div>
-          ${hawk.length ? `<ul class="dl">${hawk.slice(0, 8).map((h) => {
-            const [c, mk] = MARK[h.result] || ["o", "·"];
-            return `<li><i class="${c}">${mk}</i>${esc(h.label || "")}</li>`;
-          }).join("")
-          // eight legs is as much as a drawer can hold, but a list that just
-          // stops is a ticket you think has eight legs on it
-          + (hawk.length > 8 ? `<li><i class="o">·</i>and ${hawk.length - 8} more</li>` : "")}</ul>` : ""}
-          <div class="f"><span>${money(b.stake)} on${
-            hawk.length ? ` · ${done} of ${hawk.length} legs home` : ""}</span>
-            <b>${money(b.potentialReturn)}</b></div></a>`;
+        // a Vault leg is a whole match, so an acca is printed match by match
+        const groups = (b.legs || []).map((l) => ({ name: l.fixture || "",
+          legs: ((l.hawk && l.hawk.legs) || []).length
+            ? l.hawk.legs.map((h) => ({ label: h.label || "—", state: h.result }))
+            : String(l.selection || "").split(" & ").filter(Boolean).map((t) => ({ label: t })) }));
+        const acca = groups.length > 1, all = groups.flatMap((g) => g.legs);
+        const done = all.filter((h) => h.state === "won").length;
+        return ticket(b, { href: "../vault/?mine=1",
+          title: acca ? `${groups.length} matches` : (groups[0] || {}).name,
+          sub: all.length > 1 ? `${all.length} legs${done ? ` · ${done} landed` : ""}` : "",
+          legs: groups.flatMap((g) => (acca ? [{ group: g.name || "Match" }] : []).concat(g.legs)) });
       }).join("") : `<p class="dnone">Nothing running. Build one from a match and it shows up here
         wherever you are.</p>`}</div>
       <div class="dft"><a class="btn ghost btn-sm" href="../vault/?mine=1">Open the Vault</a></div>`;
@@ -138,7 +167,7 @@
   };
   addEventListener("storage", (e) => { if (e.key === "hawk_bets") refresh(); });
   nav.addEventListener("click", (e) => { if (e.target.closest("#mineBtn")) toggleDrawer(); });
-  window.HAWKNav = { refresh, openBets: () => toggleDrawer(true) };
+  window.HAWKNav = { refresh, openBets: () => toggleDrawer(true), ticket };
 
   // The bell goes in the nav rather than on one page, because the alerts run on
   // every page: the switch has to be wherever you are when you want it off.

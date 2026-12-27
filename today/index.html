@@ -290,12 +290,6 @@
      today, then everything else. A live chance is asked of the engine only for
      matches actually being played — anywhere else it would be the pre-match
      number wearing a live badge. */
-  /* The Vault receipt's marks, on purpose: `LEGMARK` in vault/index.html is
-     the same table, so a leg that reads ✓ here reads ✓ on the receipt when
-     the ticket settles. "wait" and "live" get no glyph — the empty <i> draws
-     the plain dot, because a leg that has not happened yet is not news. */
-  const LEGMARK = { won: ["w", "✓"], lost: ["l", "✗"], void: ["v", "∅"] };
-
   async function paintRunning() {
     const pending = vault().filter((b) => b && b.status === "PENDING");
     const byId = new Map(S.games.map((g) => [String(g.id), g]));
@@ -421,7 +415,7 @@
       const gWhen = (g) => {
         if (!g) return "";
         const [sh, sa] = g.score || [];
-        const sc = Number.isFinite(+sh) && Number.isFinite(+sa) ? `${sh}-${sa}` : "";
+        const sc = sh >= 0 && sa >= 0 ? `${sh}-${sa}` : "";
         const k = band(g);
         return k === "live" ? [sc, g.clock || "live"].filter(Boolean).join(" · ")
           : k === "done" ? [sc, "FT"].filter(Boolean).join(" · ")
@@ -429,40 +423,20 @@
       };
       // One match names itself; an acca counts itself, because six fixture
       // names on one line is the thing the grouping just fixed.
-      const where = acca
-        ? `${plural(groups.length, "match")} · ${plural(items.length, "leg")}`
-        : `${(groups[0] || {}).fixture || ""}${items.length > 1 ? ` · ${plural(items.length, "leg")}` : ""}`;
+      const title = acca ? plural(groups.length, "match") : (groups[0] || {}).fixture;
       const p = r.now && Number.isFinite(r.now.p) ? r.now.p : null;
-      const when = r.live ? `Live · ${esc(r.clock || "")}`
-        : r.today ? `Kicks off ${esc(hhmm((r.gs[0] || {}).kickoff) || "today")}`
+      const when = r.live ? `Live · ${r.clock || ""}`
+        : r.today ? (hhmm((r.gs[0] || {}).kickoff) || "Today")
         : "Later";
       const href = r.live && r.gs.length
         ? `../live/?league=${encodeURIComponent(r.gs[0].league || "")}&id=${encodeURIComponent(r.gs[0].id)}`
         : "../";
-      return `<a class="tk${r.live ? " live" : ""}" href="${href}">
-        <div class="top"><span class="s">${money(b.stake)} @ <b>${(+b.odds || 0).toFixed(2)}</b>
-            → ${money(b.potentialReturn)}</span>
-          <span class="p${p == null ? " q" : ""}">${p == null ? "—" : pct(p)}</span></div>
-        ${items.length
-          ? `<ul class="sel">${groups.map((gr) => `${acca
-              ? `<li class="tkg"><b>${esc(gr.fixture || "Match")}</b><i>${esc(gWhen(gr.g))}</i></li>`
-              : ""}${gr.legs.map((x) => {
-              const [cls, mk] = LEGMARK[x.state] || ["", ""];
-              // tkm, not m: `.m` is the MATCH CARD in hawk.css (display:block,
-              // padding:22px 20px) and this file is one flat namespace, so a
-              // one-letter class here inherited a match card's box model and
-              // the tick rendered 40x55px under its own label. Same reason the
-              // Vault's leg mark is `.rtk` and not `.tk`.
-              return `<li${cls ? ` class="${cls}"` : ""}><i class="tkm">${mk}</i>${esc(x.label)}</li>`;
-            }).join("")}`).join("")}</ul>`
-          : `<div class="sel">—</div>`}
-        <!-- the leg count is the count of LEGS, which is what the list above
-             shows. It was b.legs.length, so the five-leg builder in the
-             screenshot that started this said nothing at all. -->
-        <div class="where">${esc(where)}</div>
-        <div class="when"><span class="d"></span>${when}${
-          landed ? ` · <b class="hit">${landed} of ${items.length} landed</b>` : ""}</div>
-        ${p == null ? "" : `<div class="bar"><i style="width:${Math.max(2, Math.round(100 * p))}%"></i></div>`}</a>`;
+      // the paper itself is HAWKNav.ticket, the same one the My bets drawer prints
+      return window.HAWKNav.ticket(b, { href, live: r.live, head: when, title,
+        sub: [items.length > 1 ? plural(items.length, "leg") : "",
+              landed ? `${landed} of ${items.length} landed` : ""].filter(Boolean).join(" · "),
+        legs: groups.flatMap((gr) => (acca ? [{ group: gr.fixture || "Match", when: gWhen(gr.g) }] : []).concat(gr.legs)),
+        foot: p == null ? null : ["Chance now", pct(p)] });
     }).join("");
     /* DON'T PAINT SIX COLUMNS FOR ONE TICKET.
 

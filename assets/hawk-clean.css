@@ -513,3 +513,19 @@ select{line-height:1.4!important}
 .rcpt.tix .act.minor{margin-top:8px}
 .rcpt.tix .act button:not(.rmo){flex:1 1 auto;min-height:40px}
 .rcpt.tix .act.minor button{color:var(--muted)}
+
+/* the running ticket in My bets and on Today: the same paper, a link not a form */
+a.rcpt.tix{display:block;text-decoration:none;color:inherit}
+.grid.m3 > .rcpt.tix{background:none!important;border-radius:0!important;padding:0;margin:0;align-self:start}
+a.rcpt.tix .tix-h{padding-right:16px}
+a.rcpt.tix .rlegs{padding-bottom:4px}
+.tix-h span i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#c5283f;margin-right:6px;animation:ping 2.8s ease-out infinite}
+.rcpt.tix .rlegs li.tix-g{justify-content:space-between;align-items:baseline;border-top:1.5px solid var(--pl);padding:11px 0 5px;font-weight:700}
+.rcpt.tix .rlegs li.tix-g:first-child{border-top:0}
+.rcpt.tix .rlegs li.tix-g i{font-style:normal;font-weight:600;font-size:13px;color:var(--pd);white-space:nowrap}
+.rcpt.tix .rlegs li.tix-g + li{border-top:0}
+.nav .mine{border-radius:99px;padding-inline:12px}
+.nav .mine i.ct{border-radius:99px}
+/* wide enough for a four-figure return beside the stake and the price */
+#run{grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
+a.rcpt.tix .tix-n{column-gap:14px}

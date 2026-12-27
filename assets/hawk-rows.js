@@ -194,5 +194,5 @@
   const section = (league, rows, side = "") => `<section class="lg-sec" style="--lc:${hue(league)}">
       <div class="lg-h">${badge(league)}<h3>${esc(league)}</h3>${side}</div>${rows}</section>`;
 
-  window.HAWKRows = { load, pick, repick, row, section, band, hue, badge, nm };
+  window.HAWKRows = { load, pick, repick, row, section, band, hue, badge, nm, MARK };
 })();

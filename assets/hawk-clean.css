@@ -363,8 +363,9 @@ select{line-height:1.4!important}
 .mr-tools .fol-b.on{color:var(--gold-hi)}
 .mr-tools .xi{font:700 12px/1 var(--sans);color:var(--faint)}
 .mr-tools .xi.on{color:var(--gold-hi)}
-/* on a phone the bell keeps the pick's line and the upset label takes its own */
-@media (max-width:620px){.mr-l:has(.mr-tools) .mr-tags{order:3;flex-basis:100%}}
+/* both line-ups confirmed and not kicked off: ready to build */
+.mr-tools .xi.go{display:inline-flex;align-items:center;gap:5px;padding:4px 9px 4px 6px;border-radius:99px;color:#5fdc98;background:rgba(79,208,138,.13)}
+.mr-tools .xi.go .mr-hk{width:17px;height:17px;color:inherit}
 @media (min-width:821px){
   /* kept to a readable width in the middle: a bar the width of the screen says nothing more */
   .mr{grid-template-columns:minmax(0,1fr) 76px minmax(0,1fr);padding:15px max(22px,calc(50% - 360px))}

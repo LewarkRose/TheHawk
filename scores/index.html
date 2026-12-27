@@ -135,7 +135,7 @@
     const watched = !!(A && A.isWatched(g.id));
     const on = !!(followed && followed.on);
     const tools = (bet ? `<i class="tkt" title="You have a bet on this match">🎟</i>` : "")
-      + (b === "done" ? "" : `<span class="xi" data-xi="${esc(g.id)}"></span>
+      + (b === "done" ? "" : `<span class="xi" data-xi="${esc(g.id)}"${pre ? " data-pre" : ""}></span>
         <button class="fol-b${on || bet || watched ? " on" : ""}" type="button" data-bell="${esc(g.id)}" title="${
           bet ? "You have a bet on this match — its alerts stay on"
           : watched ? "Waiting on the XIs, then goals. Click to turn off."
@@ -311,10 +311,12 @@
     for (const el of document.querySelectorAll("[data-xi]")) {
       const s = XI.get(el.dataset.xi);
       if (!s) { el.textContent = ""; el.className = "xi"; el.removeAttribute("title"); continue; }
-      el.textContent = "XI";
-      el.className = s.confirmed ? "xi on" : "xi wait";
+      // the hawk lands beside the XI when it is time to build, and goes at kick-off
+      const go = s.confirmed && el.hasAttribute("data-pre");
+      el.innerHTML = `${go ? R.MARK : ""}XI`;
+      el.className = `xi ${s.confirmed ? "on" : "wait"}${go ? " go" : ""}`;
       el.title = s.confirmed
-        ? `Both XIs confirmed${s.source ? ` — ${s.source}` : ""}. This is the moment a build is worth making.`
+        ? `Both XIs confirmed${s.source ? ` — ${s.source}` : ""}.${go ? " Ready to build." : ""}`
         : "Lineups not out yet — HAWK is watching. They usually land about an hour before kick-off.";
     }
   }

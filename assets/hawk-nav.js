@@ -67,13 +67,14 @@
   };
   const bank = () => { const n = parseFloat(localStorage.getItem("hawk_bankroll")); return Number.isFinite(n) ? n : null; };
 
-  /* THE RUNNING TICKET as paper, for the drawer below and for Today. It is the
+  /* THE RUNNING TICKET as paper, for the drawer below, Today and Live. It is the
      Vault's ticket (betRow in vault/index.html, .rcpt.tix in hawk-clean.css)
      without the buttons; if the paper changes there, change it here.
-     Labels come in raw and are escaped here. A leg is { label, state }; a
-     match heading inside an acca is { group, when }. */
+     Labels come in raw and are escaped here. A leg is { label, state } and on
+     Live also { note, now }: what has happened so far, and its chance now. A
+     match heading inside an acca is { group, when }. No href: not a link. */
   const TIXMARK = `<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M32 1 62 10V36C62 50 48 60 32 63 16 60 2 50 2 36V10ZM32 15 28 21 32 25 36 21ZM30 27 6 17 13 26 6 28 16 34 30 39ZM34 27V39L48 34 58 28 51 26 58 17ZM28 42 32 54 36 42 32 45Z"/></svg>`;
-  const TIXLEG = { won: ["w", "✓"], lost: ["l", "✗"], void: ["v", "∅"], unknown: ["u", "?"] };
+  const TIXLEG = { won: ["w", "✓"], lost: ["l", "✗"], void: ["v", "∅"], unknown: ["u", "?"], live: ["o n", "·"] };
   const tixBars = (id) => {
     let x = 7, at = 0, d = "";
     for (const c of String(id)) x = (x * 31 + c.charCodeAt(0)) % 2147483647;
@@ -85,21 +86,23 @@
     }
     return `<svg class="tix-bars" viewBox="0 0 ${at} 10" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
   };
-  function ticket(b, { href, head = "Running", live = false, title, sub = "", legs = [], foot = null }) {
-    return `<a class="rcpt tix pend${live ? " live" : ""}" href="${esc(href)}"><div class="tix-p"><div class="tix-a">
+  function ticket(b, { href, head = "Running", live = false, title, sub = "", legs = [], foot = null, gone = false }) {
+    const tag = href ? "a" : "div";
+    return `<${tag} class="rcpt tix run ${gone ? "lost" : "pend"}${live ? " live" : ""}"${href ? ` href="${esc(href)}"` : ""}><div class="tix-p"><div class="tix-a">
       <div class="tix-h">${TIXMARK}<b>HAWK BET TICKET</b><span>${live ? "<i></i>" : ""}${esc(head)}</span></div>
       <div class="rhd"><h4>${esc(title || "Ticket")}</h4>${sub ? `<div class="rwhen">${esc(sub)}</div>` : ""}</div>
       ${legs.length ? `<ul class="rlegs">${legs.map((l) => {
         if (l.group) return `<li class="tix-g"><b>${esc(l.group)}</b><i>${esc(l.when || "")}</i></li>`;
         const [c, m] = TIXLEG[l.state] || ["o", "·"];
-        return `<li><span class="rtk ${c}">${m}</span><span class="lb">${esc(l.label)}</span></li>`;
+        return `<li><span class="rtk ${c}">${m}</span><span class="lb">${esc(l.label)}${
+          l.note ? `<small>${esc(l.note)}</small>` : ""}</span>${l.now ? `<b class="tix-w ${c}">${esc(l.now)}</b>` : ""}</li>`;
       }).join("")}</ul>` : ""}
       </div><div class="tix-b"><div class="tix-n">
         <div><span>Stake</span><b>${money(b.stake)}</b></div>
         <div><span>Price</span><b>${(+b.odds || 0).toFixed(2)}</b></div>
-        <div><span>To return</span><b>${money(b.potentialReturn)}</b></div>
+        <div><span>To return</span><b>${money(gone ? 0 : b.potentialReturn)}</b></div>
       </div><div class="tix-c">${tixBars(b.id)}${foot
-        ? `<div><span>${esc(foot[0])}</span><b>${esc(foot[1])}</b></div>` : ""}</div></div></div></a>`;
+        ? `<div><span>${esc(foot[0])}</span><b>${esc(foot[1])}</b></div>` : ""}</div></div></div></${tag}>`;
   }
 
   let drawer = null;

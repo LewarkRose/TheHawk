@@ -514,12 +514,12 @@ select{line-height:1.4!important}
 .rcpt.tix .act button:not(.rmo){flex:1 1 auto;min-height:40px}
 .rcpt.tix .act.minor button{color:var(--muted)}
 
-/* the running ticket in My bets and on Today: the same paper, a link not a form */
-a.rcpt.tix{display:block;text-decoration:none;color:inherit}
+/* the running ticket in My bets and on Today: the same paper, a link not a form (Live: neither) */
+.rcpt.tix.run{display:block;text-decoration:none;color:inherit}
 .grid.m3 > .rcpt.tix{background:none!important;border-radius:0!important;padding:0;margin:0;align-self:start}
-a.rcpt.tix .tix-h{padding-right:16px}
-a.rcpt.tix .rlegs{padding-bottom:4px}
-.tix-h span i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#c5283f;margin-right:6px;animation:ping 2.8s ease-out infinite}
+.rcpt.tix.run .tix-h{padding-right:16px}
+.rcpt.tix.run .rlegs{padding-bottom:4px}
+.tix-h span i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#c5283f;margin-right:9px;animation:ping 2.8s ease-out infinite}
 .rcpt.tix .rlegs li.tix-g{justify-content:space-between;align-items:baseline;border-top:1.5px solid var(--pl);padding:11px 0 5px;font-weight:700}
 .rcpt.tix .rlegs li.tix-g:first-child{border-top:0}
 .rcpt.tix .rlegs li.tix-g i{font-style:normal;font-weight:600;font-size:13px;color:var(--pd);white-space:nowrap}
@@ -528,4 +528,24 @@ a.rcpt.tix .rlegs{padding-bottom:4px}
 .nav .mine i.ct{border-radius:99px}
 /* wide enough for a four-figure return beside the stake and the price */
 #run{grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
-a.rcpt.tix .tix-n{column-gap:14px}
+.rcpt.tix.run .tix-n{column-gap:14px}
+/* on Live each leg also says what has happened so far and its chance now */
+.rcpt.tix .rlegs .rtk.n{box-shadow:inset 0 0 0 2px #c9962f}
+.rcpt.tix .rlegs .lb small{display:block;font:500 12.5px/1.4 var(--sans);color:var(--pd)}
+.tix-w{flex:none;font:700 17px/1 var(--disp);color:var(--pi)}
+.tix-w.w{color:#187a41}.tix-w.l{color:#b8243a}
+.tkl .tix-c b{font-size:30px;line-height:.95}
+.rcpt.tix.lost .tix-h span i{background:currentColor;animation:none}
+#tickets{display:grid;gap:26px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),460px))}
+.tkl{padding:0;border:0}
+.tkl .rcpt.tix{margin:0 0 12px}
+.tkc{background:var(--card);border-radius:var(--rad);padding:16px}
+.tkc label{display:block;margin-bottom:8px;font:600 14px/1.3 var(--sans);color:var(--muted)}
+.tkc input{width:100%;box-sizing:border-box;padding:12px 14px;border:0;border-radius:10px;background:var(--ink);color:var(--text);
+  font:700 20px/1.2 var(--disp);box-shadow:inset 0 0 0 1px var(--rule-2)}
+.tkc input:focus{outline:0;box-shadow:inset 0 0 0 1.5px var(--gold)}
+.tkl .tkc .vd{margin:0;font:500 14px/1.5 var(--sans);color:var(--text)}
+.tkl .tkc input + .vd{margin-top:12px}
+.tkl .tkc .vd.good,.tkl .tkc .vd.bad{padding:13px 14px;border-radius:12px;background:rgba(79,208,138,.12)}
+.tkl .tkc .vd.bad{background:rgba(255,107,127,.12)}
+.tkl .tkc .vd b{display:block;margin-bottom:3px;font:700 17px/1.3 var(--sans);letter-spacing:0}

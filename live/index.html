@@ -658,7 +658,6 @@
       && (b.legs || []).some((l) => l && l.hawk && String(l.hawk.game) === String(S.id)));
     if (!mine.length) { $("#yours").hidden = true; $("#bgPR").textContent = ""; return null; }
 
-    const icon = { won: "✅", lost: "❌", live: "⏳", wait: "⏸", void: "⊘" };
     const out = [];
     let firstP = null, firstGone = false;
 
@@ -677,10 +676,9 @@
       // legs on other matches cannot be priced live; they are counted at the
       // chance stored with the bet, and the ticket says so
       const elsewhere = (b.legs || []).filter((l) => !(l.hawk && String(l.hawk.game) === String(S.id)));
-      let pOther = 1, approx = false;
+      let pOther = 1;
       for (const l of elsewhere) {
         const p = l.hawk && Number.isFinite(l.hawk.p) ? l.hawk.p : null;
-        approx = true;
         if (p != null) pOther *= p;
       }
       const p = (live.p == null ? 0 : live.p) * pOther;
@@ -713,13 +711,13 @@
         else if (!prev || prev.killer !== killer) DEAD.set(b.id, { killer, t: Date.now() });
       } else if (!gone) DEAD.delete(b.id);
 
-      const legs = (live.legs || []).map((r) => `<div class="lg"><span>${icon[r.state] || "⏳"}</span>
-        <span>${esc(r.label)}${r.note ? `<small>${esc(r.note)}</small>` : ""}</span>
-        <b class="${r.state === "won" ? "w" : r.state === "lost" ? "l" : ""}">${
-          r.state === "won" ? "done" : r.state === "lost" ? "lost"
-            : r.p == null ? "—" : pct(r.p, r.p < 0.1 ? 1 : 0)}</b></div>`).join("");
-      const others = elsewhere.length ? `<div class="lg"><span>🕒</span><span>${plural(elsewhere.length, "leg")}
-        on other matches<small>counted at the chance stored with the bet</small></span><b>—</b></div>` : "";
+      const legs = (live.legs || []).map((r) => ({ label: r.label, note: r.note, state: r.state,
+        now: r.state === "won" ? "done" : r.state === "lost" ? "lost" : r.state === "void" ? "void"
+          : r.p == null ? "—" : pct(r.p, r.p < 0.1 ? 1 : 0) }));
+      if (elsewhere.length) legs.push({ label: `${plural(elsewhere.length, "leg")} on other matches`,
+        note: "counted at the chance stored with the bet", now: "—" });
+      const here1 = (b.legs || []).find((l) => l.hawk && String(l.hawk.game) === String(S.id)) || {};
+      const landed = (live.legs || []).filter((r) => r.state === "won").length;
 
       const vd = gone
         ? `<div class="vd bad"><b>This one is gone</b>${esc(killer)} cannot come back, so the ticket
@@ -731,18 +729,19 @@
         : offer >= hold
           ? `<div class="vd good"><b>Take it</b>${money(offer)} is more than the ticket is worth on average
              from here (${money(hold)}). Cash-out offers usually sit 5–10% below fair, so this one is generous.</div>`
-          : `<div class="vd bad"><b>Keep it</b>On average the ticket is worth ${money(hold)} —
-             ${money(hold - offer)} more than the offer.</div>`;
+          : `<div class="vd good"><b>Keep it</b>On average the ticket is worth ${money(hold)},
+             which is ${money(hold - offer)} more than the offer.</div>`;
 
-      out.push(`<div class="tkl${gone ? " gone" : ""}">
-        <div class="top"><span class="s">${money(b.stake)} @ <b>${(+b.odds || 0).toFixed(2)}</b> → ${money(ret)}${
-          approx ? `<br><span style="color:var(--faint);font-size:10.5px">includes other matches at stored chances</span>` : ""}</span>
-          <span class="p">${gone ? "Gone" : pct(p, p < 0.1 ? 1 : 0)}</span></div>
-        ${legs}${others}
-        ${gone ? "" : `<div class="co"><div><label for="of-${esc(b.id)}">Bet365 cash-out</label>
+      out.push(`<div class="tkl">${window.HAWKNav.ticket(b, { live: true, gone,
+          head: ["Live", (d && d.clock) || ""].filter(Boolean).join(" · "),
+          title: here1.fixture || "Ticket",
+          sub: [here.length > 1 ? plural(here.length, "leg") : "",
+                landed ? `${landed} landed` : ""].filter(Boolean).join(" · "),
+          legs, foot: ["Chance now", gone ? "Gone" : pct(p, p < 0.1 ? 1 : 0)] })}
+        <div class="tkc">${gone ? "" : `<label for="of-${esc(b.id)}">Bet365 cash-out offer</label>
           <input id="of-${esc(b.id)}" data-offer="${esc(b.id)}" inputmode="decimal"
-            placeholder="e.g. 2.10" value="${esc(S.offers[b.id] || "")}"></div></div>`}
-        ${vd}</div>`);
+            placeholder="e.g. 2.10" value="${esc(S.offers[b.id] || "")}">`}
+        ${vd}</div></div>`);
     }
 
     if (!out.length) { $("#yours").hidden = true; return null; }

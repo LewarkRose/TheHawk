@@ -337,6 +337,7 @@
       if (!legs.length) return;
       try { r.now = await window.HAWK.ticketLive(String(g.id), legs); } catch { /* left out */ }
       r.clock = g.clock || "live";
+      r.liveId = String(g.id);
     }));
 
     const atRisk = pending.reduce((a, b) => a + (+b.stake || 0), 0);
@@ -424,7 +425,14 @@
       // One match names itself; an acca counts itself, because six fixture
       // names on one line is the thing the grouping just fixed.
       const title = acca ? plural(groups.length, "match") : (groups[0] || {}).fixture;
-      const p = r.now && Number.isFinite(r.now.p) ? r.now.p : null;
+      /* ticketLive only knows the match in play. The ticket's other matches
+         count at the chance stored with the bet, the same sum the Live page
+         does: without them an acca read 72% here and 43% there. */
+      const p = r.now && Number.isFinite(r.now.p)
+        ? (b.legs || []).reduce((x, l) => {
+            const h = l.hawk || {};
+            return String(h.game) !== r.liveId && Number.isFinite(h.p) ? x * h.p : x;
+          }, r.now.p) : null;
       const when = r.live ? `Live · ${r.clock || ""}`
         : r.today ? (hhmm((r.gs[0] || {}).kickoff) || "Today")
         : "Later";
